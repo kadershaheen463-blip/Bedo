@@ -39,9 +39,21 @@ import {
   Warehouse,
   WarehouseOperation,
 } from '../types/erp';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  isBootstrappedOwnerEmail,
+  isTransientNetworkError,
+  sanitizeFirestoreId,
+} from './syncUtils';
+
+export {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  isBootstrappedOwnerEmail,
+  isTransientNetworkError,
+  sanitizeFirestoreId,
+};
 
 export const WORKSPACE_ID = 'shaheen_main';
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'kadershaheen463@gmail.com';
 
 export interface CloudMember {
   uid: string;
@@ -70,14 +82,6 @@ function metaKey(col: string, id: string): string {
   return `${col}:${id}`;
 }
 
-export function sanitizeFirestoreId(rawId: string, fallbackPrefix = 'doc'): string {
-  const cleaned = String(rawId || '')
-    .trim()
-    .replace(/[^a-zA-Z0-9_\-]/g, '_')
-    .slice(0, 128);
-  return cleaned || `${fallbackPrefix}_${Date.now().toString(36)}`;
-}
-
 function clip(val: unknown, maxLen: number): string {
   return String(val ?? '').slice(0, maxLen);
 }
@@ -90,14 +94,6 @@ function clipNonEmpty(val: unknown, fallback: string, maxLen: number): string {
 function num(val: unknown, fallback = 0): number {
   const n = Number(val);
   return Number.isFinite(n) ? n : fallback;
-}
-
-export function isBootstrappedOwnerEmail(user: User | null): boolean {
-  return Boolean(
-    user &&
-      user.emailVerified &&
-      user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
-  );
 }
 
 // ---- Serialization helpers matching firebase-blueprint.json & firestore.rules ----
@@ -366,22 +362,6 @@ async function executeBatchedOps(ops: BatchOp[]): Promise<void> {
 }
 
 // ---- Workspace Initialization & Membership ----
-
-export function isTransientNetworkError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  if (msg.includes('permission') || msg.includes('insufficient')) {
-    return false;
-  }
-  return (
-    msg.includes('offline') ||
-    msg.includes('unavailable') ||
-    msg.includes('network') ||
-    msg.includes('timeout') ||
-    msg.includes('failed to fetch') ||
-    msg.includes('deadline') ||
-    msg.includes('aborted')
-  );
-}
 
 export async function checkWorkspaceAccess(
   workspaceId: string,
