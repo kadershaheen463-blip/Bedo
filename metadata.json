@@ -1,6 +1,8 @@
 {
-  "name": "سهل لإدارة الأعمال",
+  "name": "شاهين لإدارة الأعمال",
   "description": "نظام متكامل لإدارة المحلات والمخازن والحسابات والفواتير والخزينة والتقسيط.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
