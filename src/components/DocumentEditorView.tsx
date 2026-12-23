@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { parsePriceLineRows, readSpreadsheetRows } from '../lib/spreadsheetImport';
+import { buildInstallmentEntries } from '../lib/finance';
 import {
   exportToCsv,
   formatMoney,
@@ -872,22 +873,12 @@ export function DocumentEditorView({
         account.id !== 'acc_cash_cust'
       ) {
         const count = Math.max(1, Math.min(60, installmentMonths));
-        const monthly = Math.round((totals.remaining / count) * 100) / 100;
-        const entries: InstallmentEntry[] = Array.from({ length: count }, (_, idx) => {
-          const d = new Date(date);
-          d.setMonth(d.getMonth() + idx + 1);
-          const isLast = idx === count - 1;
-          const amt = isLast
-            ? Math.round((totals.remaining - monthly * (count - 1)) * 100) / 100
-            : monthly;
-          return {
-            id: uid('ins_e'),
-            index: idx + 1,
-            dueDate: d.toISOString().slice(0, 10),
-            amount: amt,
-            paid: false,
-          };
-        });
+        const entries: InstallmentEntry[] = buildInstallmentEntries(
+          totals.remaining,
+          count,
+          date,
+          () => uid('ins_e')
+        );
         const newPlan: InstallmentPlan = {
           id: uid('inst'),
           planNumber: getNextDocNumber(prev, 'INS', 'installment'),

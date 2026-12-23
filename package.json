@@ -11,7 +11,8 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "check:rules": "node scripts/check-firestore-rules.mjs"
+    "check:rules": "node scripts/check-firestore-rules.mjs",
+    "test": "tsx --test tests/finance.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
