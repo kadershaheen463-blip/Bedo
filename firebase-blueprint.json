@@ -1,0 +1,487 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Shared company workspace and settings for Shaheen ERP.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "licensedTo": { "type": "string", "maxLength": 120 },
+        "currency": { "type": "string", "maxLength": 16 },
+        "defaultTaxRate": { "type": "number" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "invoiceFooter": { "type": "string", "maxLength": 400 },
+        "openingCashBalance": { "type": "number" },
+        "seeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "ownerEmail",
+        "companyName",
+        "licensedTo",
+        "currency",
+        "defaultTaxRate",
+        "phone",
+        "address",
+        "invoiceFooter",
+        "openingCashBalance",
+        "seeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Authorized team member granted live access to a workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "cashier", "warehouse"], "maxLength": 20 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "staffId", "createdAt", "updatedAt"]
+    },
+    "JoinRequest": {
+      "title": "JoinRequest",
+      "description": "Pending request from another signed-in device/user to join the company workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "requestedRole": { "type": "string", "enum": ["cashier", "warehouse"], "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending"], "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "requestedRole", "status", "createdAt", "updatedAt"]
+    },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Local role switcher staff profile inside a workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "cashier", "warehouse"], "maxLength": 20 },
+        "pin": { "type": "string", "maxLength": 12 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "role", "pin", "createdAt", "updatedAt"]
+    },
+    "Warehouse": {
+      "title": "Warehouse",
+      "description": "Physical store or branch warehouse.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "location": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "location", "createdAt", "updatedAt"]
+    },
+    "TreasuryAccount": {
+      "title": "TreasuryAccount",
+      "description": "Cash register, mobile wallet, or bank account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "kind": { "type": "string", "enum": ["cash", "wallet", "bank"], "maxLength": 20 },
+        "openingBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "kind", "openingBalance", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Plumbing or store product SKU with per-warehouse stock levels.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "costPrice": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "minStock": { "type": "number" },
+        "stocks": { "type": "object" },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sku",
+        "name",
+        "category",
+        "unit",
+        "costPrice",
+        "salePrice",
+        "discountPercent",
+        "minStock",
+        "stocks",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Customer or supplier account ledger.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "type": { "type": "string", "enum": ["customer", "supplier"], "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "openingBalance": { "type": "number" },
+        "balance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "phone",
+        "address",
+        "openingBalance",
+        "balance",
+        "notes",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InvoiceDocument": {
+      "title": "InvoiceDocument",
+      "description": "Sales, purchase, return, or quote document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "number": { "type": "string", "maxLength": 40 },
+        "docType": {
+          "type": "string",
+          "enum": ["sale", "purchase", "sale_return", "purchase_return", "quote"],
+          "maxLength": 24
+        },
+        "date": { "type": "string", "maxLength": 20 },
+        "warehouseId": { "type": "string", "maxLength": 128 },
+        "warehouseName": { "type": "string", "maxLength": 100 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "accountName": { "type": "string", "maxLength": 140 },
+        "treasuryAccountId": { "type": "string", "maxLength": 128 },
+        "treasuryAccountName": { "type": "string", "maxLength": 100 },
+        "lines": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountTotal": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "netTotal": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "convertedToSaleId": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "number",
+        "docType",
+        "date",
+        "warehouseId",
+        "warehouseName",
+        "accountId",
+        "accountName",
+        "treasuryAccountId",
+        "treasuryAccountName",
+        "lines",
+        "subtotal",
+        "discountTotal",
+        "taxRate",
+        "taxAmount",
+        "netTotal",
+        "paidAmount",
+        "remainingAmount",
+        "notes",
+        "convertedToSaleId",
+        "createdByUid",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TreasuryVoucher": {
+      "title": "TreasuryVoucher",
+      "description": "Cash receipt or payment voucher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "number": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["receipt", "payment"], "maxLength": 20 },
+        "date": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "treasuryAccountId": { "type": "string", "maxLength": 128 },
+        "treasuryAccountName": { "type": "string", "maxLength": 100 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "accountName": { "type": "string", "maxLength": 140 },
+        "linkedInvoiceId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "number",
+        "type",
+        "date",
+        "amount",
+        "treasuryAccountId",
+        "treasuryAccountName",
+        "accountId",
+        "accountName",
+        "linkedInvoiceId",
+        "category",
+        "notes",
+        "createdByUid",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WarehouseOperation": {
+      "title": "WarehouseOperation",
+      "description": "Stocktake, warehouse transfer, or stock adjustment document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "number": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["stocktake", "transfer", "adjust"], "maxLength": 20 },
+        "date": { "type": "string", "maxLength": 20 },
+        "warehouseId": { "type": "string", "maxLength": 128 },
+        "warehouseName": { "type": "string", "maxLength": 100 },
+        "targetWarehouseId": { "type": "string", "maxLength": 128 },
+        "targetWarehouseName": { "type": "string", "maxLength": 100 },
+        "lines": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "number",
+        "type",
+        "date",
+        "warehouseId",
+        "warehouseName",
+        "targetWarehouseId",
+        "targetWarehouseName",
+        "lines",
+        "notes",
+        "createdByUid",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InstallmentPlan": {
+      "title": "InstallmentPlan",
+      "description": "Customer monthly installment payment plan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "totalAmount": { "type": "number" },
+        "downPayment": { "type": "number" },
+        "months": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "installments": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "planNumber",
+        "customerId",
+        "customerName",
+        "invoiceNumber",
+        "totalAmount",
+        "downPayment",
+        "months",
+        "startDate",
+        "notes",
+        "installments",
+        "createdByUid",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "License": {
+      "title": "License",
+      "description": "Subscription license key managed by the platform owner to activate or suspend isolated buyer workspaces.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "plan": { "type": "string", "enum": ["monthly", "yearly", "lifetime"], "maxLength": 20 },
+        "status": { "type": "string", "enum": ["unused", "active", "suspended"], "maxLength": 20 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "maxDevices": { "type": "number" },
+        "expiresAt": { "type": "string", "maxLength": 20 },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "plan",
+        "status",
+        "customerName",
+        "maxDevices",
+        "expiresAt",
+        "workspaceId",
+        "ownerUid",
+        "ownerEmail",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Maps each verified Google user account to their active isolated company workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "member"], "maxLength": 20 },
+        "licenseCode": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "workspaceId",
+        "role",
+        "licenseCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicSupportConfig": {
+      "title": "PublicSupportConfig",
+      "description": "Public vendor support WhatsApp phone and hours displayed to customers on support and renewal screens.",
+      "type": "object",
+      "properties": {
+        "whatsappPhone": { "type": "string", "maxLength": 30 },
+        "supportHours": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["whatsappPhone", "supportHours", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Root company workspace and settings document."
+    },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Authorized members who can read and sync workspace data."
+    },
+    "/workspaces/{workspaceId}/joinRequests/{requesterUid}": {
+      "schema": { "$ref": "#/entities/JoinRequest" },
+      "description": "Pending device/user access requests awaiting workspace admin approval."
+    },
+    "/workspaces/{workspaceId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Local PIN staff accounts for owner/employee role switching."
+    },
+    "/workspaces/{workspaceId}/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/Warehouse" },
+      "description": "Company warehouses."
+    },
+    "/workspaces/{workspaceId}/treasuryAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/TreasuryAccount" },
+      "description": "Cashboxes, wallets, and bank accounts."
+    },
+    "/workspaces/{workspaceId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Inventory items catalog and stock counts."
+    },
+    "/workspaces/{workspaceId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Customers and suppliers."
+    },
+    "/workspaces/{workspaceId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/InvoiceDocument" },
+      "description": "Invoices, returns, and quotes."
+    },
+    "/workspaces/{workspaceId}/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/TreasuryVoucher" },
+      "description": "Treasury receipt and payment vouchers."
+    },
+    "/workspaces/{workspaceId}/warehouseOps/{opId}": {
+      "schema": { "$ref": "#/entities/WarehouseOperation" },
+      "description": "Stocktakes, transfers, and adjustments."
+    },
+    "/workspaces/{workspaceId}/installmentPlans/{planId}": {
+      "schema": { "$ref": "#/entities/InstallmentPlan" },
+      "description": "Customer installment plans."
+    },
+    "/licenses/{licenseCode}": {
+      "schema": { "$ref": "#/entities/License" },
+      "description": "Product license keys controlling activation, expiry, and workspace binding."
+    },
+    "/userProfiles/{userUid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user mapping to their isolated company workspace."
+    },
+    "/appSettings/{configId}": {
+      "schema": { "$ref": "#/entities/PublicSupportConfig" },
+      "description": "Vendor-managed public support contact settings (doc id: public)."
+    }
+  }
+}
