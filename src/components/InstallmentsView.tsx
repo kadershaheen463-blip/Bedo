@@ -3,6 +3,7 @@ import { CalendarClock, CheckCircle2, Plus, Printer } from 'lucide-react';
 import { formatMoney, getNextDocNumber, todayISO, uid } from '../store/erpStore';
 import { ErpDatabase, InstallmentEntry, InstallmentPlan, TreasuryVoucher } from '../types/erp';
 import { SearchableAccountSelect } from './SearchableAccountSelect';
+import { buildInstallmentEntries } from '../lib/finance';
 
 interface InstallmentsViewProps {
   db: ErpDatabase;
@@ -39,22 +40,12 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
     if (!customer) return;
 
     const financed = total - down;
-    const monthly = Math.round((financed / count) * 100) / 100;
-    const entries: InstallmentEntry[] = Array.from({ length: count }, (_, idx) => {
-      const d = new Date(startDate);
-      d.setMonth(d.getMonth() + idx + 1);
-      const isLast = idx === count - 1;
-      const amt = isLast
-        ? Math.round((financed - monthly * (count - 1)) * 100) / 100
-        : monthly;
-      return {
-        id: uid('ins_e'),
-        index: idx + 1,
-        dueDate: d.toISOString().slice(0, 10),
-        amount: amt,
-        paid: false,
-      };
-    });
+    const entries: InstallmentEntry[] = buildInstallmentEntries(
+      financed,
+      count,
+      startDate,
+      () => uid('ins_e')
+    );
 
     onUpdateDb((prev) => {
       const plan: InstallmentPlan = {
