@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Banknote, CheckCircle2, Edit3, FileText, Package, Plus, Printer, Receipt, Search, ShieldAlert, Trash2, Users, X } from 'lucide-react';
-import { formatMoney, getDocTypeMeta, getNextDocNumber, getSearchMatchRank, isVoucherLinkedToInvoice, normalizeSearchText, todayISO, uid } from '../store/erpStore';
-import { Account, AccountType, ErpDatabase, InvoiceLine, TreasuryVoucher, WorkspaceTabType } from '../types/erp';
+import { formatMoney, getNextDocNumber, getSearchMatchRank, normalizeSearchText, todayISO, uid } from '../store/erpStore';
+import { Account, AccountType, ErpDatabase, TreasuryVoucher, WorkspaceTabType } from '../types/erp';
+import { calcAccountStatement, calcAccountTotals } from '../lib/accounts';
 
 interface AccountsViewProps {
   db: ErpDatabase;
@@ -56,15 +57,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
       .map((entry) => entry.acc);
   }, [db.accounts, filterType, search]);
 
-  const totals = useMemo(() => {
-    const customerReceivables = db.accounts
-      .filter((a) => a.type === 'customer' && a.balance > 0)
-      .reduce((s, a) => s + a.balance, 0);
-    const supplierPayables = db.accounts
-      .filter((a) => a.type === 'supplier' && a.balance > 0)
-      .reduce((s, a) => s + a.balance, 0);
-    return { customerReceivables, supplierPayables };
-  }, [db.accounts]);
+  const totals = useMemo(() => calcAccountTotals(db.accounts), [db.accounts]);
 
   function openCreate(defaultType: AccountType = 'customer') {
     setEditingAccount(null);
@@ -248,160 +241,10 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     setTimeout(() => window.print(), 80);
   }
 
-  const statementData = useMemo(() => {
-    type StatementRow = {
-      id: string;
-      date: string;
-      number: string;
-      label: string;
-      increase: number;
-      decrease: number;
-      balanceAfter: number;
-      lines?: InvoiceLine[];
-      subtotal?: number;
-      discountTotal?: number;
-      taxRate?: number;
-      taxAmount?: number;
-      warehouseName?: string;
-    };
-
-    if (!statementAccount) {
-      return {
-        periodOpeningBalance: 0,
-        rows: [] as StatementRow[],
-        totalIncrease: 0,
-        totalDecrease: 0,
-        closingBalance: 0,
-      };
-    }
-
-    const isCustomer = statementAccount.type === 'customer';
-    const accountVouchers = db.vouchers.filter((v) => v.accountId === statementAccount.id);
-    const rawMoves: Array<{
-      id: string;
-      date: string;
-      sortOrder: number;
-      number: string;
-      label: string;
-      increase: number;
-      decrease: number;
-      lines?: InvoiceLine[];
-      subtotal?: number;
-      discountTotal?: number;
-      taxRate?: number;
-      taxAmount?: number;
-      warehouseName?: string;
-    }> = [];
-
-    for (const inv of db.invoices) {
-      if (inv.accountId !== statementAccount.id || inv.docType === 'quote') continue;
-      const linkedVoucherSum = accountVouchers
-        .filter((v) => isVoucherLinkedToInvoice(v, inv))
-        .reduce((s, v) => s + v.amount, 0);
-      const metaLabel = getDocTypeMeta(inv.docType).title;
-      const unlinkedPaid = Math.max(0, inv.paidAmount - linkedVoucherSum);
-
-      if (inv.docType === 'sale' || inv.docType === 'purchase') {
-        rawMoves.push({
-          id: inv.id,
-          date: inv.date,
-          sortOrder: 1,
-          number: inv.number,
-          label: metaLabel + (inv.notes ? ` — ${inv.notes}` : ''),
-          increase: inv.netTotal,
-          decrease: unlinkedPaid,
-          lines: inv.lines,
-          subtotal: inv.subtotal,
-          discountTotal: inv.discountTotal,
-          taxRate: inv.taxRate,
-          taxAmount: inv.taxAmount,
-          warehouseName: inv.warehouseName,
-        });
-      } else {
-        rawMoves.push({
-          id: inv.id,
-          date: inv.date,
-          sortOrder: 1,
-          number: inv.number,
-          label: metaLabel + (inv.notes ? ` — ${inv.notes}` : ''),
-          increase: unlinkedPaid,
-          decrease: inv.netTotal,
-          lines: inv.lines,
-          subtotal: inv.subtotal,
-          discountTotal: inv.discountTotal,
-          taxRate: inv.taxRate,
-          taxAmount: inv.taxAmount,
-          warehouseName: inv.warehouseName,
-        });
-      }
-    }
-
-    for (const v of accountVouchers) {
-      const increasesBalance = isCustomer ? v.type === 'payment' : v.type === 'receipt';
-      rawMoves.push({
-        id: v.id,
-        date: v.date,
-        sortOrder: 2,
-        number: v.number,
-        label:
-          (v.type === 'receipt' ? 'سند قبض نقدي' : 'سند صرف نقدي') +
-          (v.notes ? ` — ${v.notes}` : ''),
-        increase: increasesBalance ? v.amount : 0,
-        decrease: increasesBalance ? 0 : v.amount,
-      });
-    }
-
-    rawMoves.sort((a, b) => {
-      const d = a.date.localeCompare(b.date);
-      if (d !== 0) return d;
-      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-      return a.number.localeCompare(b.number);
-    });
-
-    let running = statementAccount.openingBalance || 0;
-    let periodOpeningBalance = running;
-    const rows: StatementRow[] = [];
-    let totalIncrease = 0;
-    let totalDecrease = 0;
-
-    for (const m of rawMoves) {
-      const delta = m.increase - m.decrease;
-      if (stmtFromDate && m.date < stmtFromDate) {
-        running += delta;
-        periodOpeningBalance = running;
-        continue;
-      }
-      if (stmtToDate && m.date > stmtToDate) {
-        continue;
-      }
-      running += delta;
-      totalIncrease += m.increase;
-      totalDecrease += m.decrease;
-      rows.push({
-        id: m.id,
-        date: m.date,
-        number: m.number,
-        label: m.label,
-        increase: m.increase,
-        decrease: m.decrease,
-        balanceAfter: running,
-        lines: m.lines,
-        subtotal: m.subtotal,
-        discountTotal: m.discountTotal,
-        taxRate: m.taxRate,
-        taxAmount: m.taxAmount,
-        warehouseName: m.warehouseName,
-      });
-    }
-
-    return {
-      periodOpeningBalance,
-      rows,
-      totalIncrease,
-      totalDecrease,
-      closingBalance: running,
-    };
-  }, [statementAccount, db.invoices, db.vouchers, stmtFromDate, stmtToDate]);
+  const statementData = useMemo(
+    () => calcAccountStatement(statementAccount, db.invoices, db.vouchers, stmtFromDate, stmtToDate),
+    [statementAccount, db.invoices, db.vouchers, stmtFromDate, stmtToDate]
+  );
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
