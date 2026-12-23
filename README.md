@@ -39,6 +39,7 @@ bun run dev        # http://localhost:3000
 | `bun run preview` | معاينة نسخة الإنتاج محليًا |
 | `bun run lint` | فحص TypeScript (`tsc --noEmit`) |
 | `bun run check:rules` | فحص أمان سريع لقواعد Firestore قبل نشرها |
+| `bun run test` | تشغيل اختبارات الوحدات (`tests/`) |
 
 ## إعداد Firebase
 
@@ -61,6 +62,11 @@ src/
   lib/firebaseSync.ts     # المزامنة مع Firestore
   lib/licensing.ts        # التراخيص والاشتراكات
   lib/offlineSyncQueue.ts # قائمة التعديلات المعلّقة دون اتصال
+  lib/finance.ts          # حسابات التقسيط والخزينة
+  lib/licenseUtils.ts     # منطق أكواد التراخيص وواتساب
+  lib/syncUtils.ts        # أدوات المزامنة وتصنيف الأخطاء
+  lib/spreadsheetImport.ts # استيراد Excel/CSV
+tests/                    # اختبارات الوحدات (مالية، مزامنة، تراخيص، تخزين، CSV)
   data/poloCatalog.ts     # كتالوج أصناف جاهز للاستيراد
 scripts/
   check-firestore-rules.mjs
@@ -77,6 +83,9 @@ scripts/
 
 ## الحالة
 
-المشروع في مرحلة التطوير النشط. الخطوات التالية المقترحة: اختبارات قواعد
-Firestore على المحاكي (Emulator)، وتقسيم الشاشات الكبيرة، ونشر نسخة تجريبية
-للمستخدمين الأوائل.
+المشروع في مرحلة التطوير النشط، وله اختبارات وحدات للمنطق الحساس
+(التقسيط والخزينة، المزامنة دون اتصال، استيراد الجداول، التراخيص، التخزين
+المحلي، وتصدير CSV). الخطوات التالية المقترحة: اختبارات قواعد Firestore على
+المحاكي (Emulator)، وتقسيم الشاشات الكبيرة، ونشر نسخة تجريبية للمستخدمين
+الأوائل. قبل أي دمج أو نشر: شغّل `bun run test` و`bun run lint`
+و`bun run check:rules` و`bun run build`.
