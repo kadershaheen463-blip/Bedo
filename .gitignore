@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Firebase local tooling
+.firebase/
+firebase-debug.log
+firestore-debug.log

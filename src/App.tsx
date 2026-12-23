@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { Cloud, Headphones, Handshake, KeyRound, LayoutGrid, LogOut, Plus, RefreshCw, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { auth } from './firebase';
@@ -33,22 +33,51 @@ import {
   loadPendingSyncQueue,
   markOfflineReadyDevice,
 } from './lib/offlineSyncQueue';
-import { AccountsView } from './components/AccountsView';
 import { CloudSyncGate, LicenseGateStatus } from './components/CloudSyncGate';
-import { DocumentEditorView } from './components/DocumentEditorView';
 import { SahlBrandIcon } from './components/ErpLogo';
 import { HomeTileLauncher } from './components/HomeTileLauncher';
-import { InstallmentsView } from './components/InstallmentsView';
-import { InventoryView } from './components/InventoryView';
-import { InvoicesListView } from './components/InvoicesListView';
-import { LicensesAdminView } from './components/LicensesAdminView';
 import { LoginScreen } from './components/LoginScreen';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { POLO_PLUMBING_ITEMS } from './data/poloCatalog';
-import { ReportsView } from './components/ReportsView';
-import { QuickTourView, SetupView, SupportAndLicenseView } from './components/SetupAndInfoViews';
-import { TreasuryView } from './components/TreasuryView';
-import { WarehouseOpsView } from './components/WarehouseOpsView';
+
+// Heavy workspace views load on demand so the first paint (login + home)
+// does not pay for every module — including the spreadsheet library — upfront.
+const AccountsView = lazy(() =>
+  import('./components/AccountsView').then((m) => ({ default: m.AccountsView })),
+);
+const DocumentEditorView = lazy(() =>
+  import('./components/DocumentEditorView').then((m) => ({ default: m.DocumentEditorView })),
+);
+const InstallmentsView = lazy(() =>
+  import('./components/InstallmentsView').then((m) => ({ default: m.InstallmentsView })),
+);
+const InventoryView = lazy(() =>
+  import('./components/InventoryView').then((m) => ({ default: m.InventoryView })),
+);
+const InvoicesListView = lazy(() =>
+  import('./components/InvoicesListView').then((m) => ({ default: m.InvoicesListView })),
+);
+const LicensesAdminView = lazy(() =>
+  import('./components/LicensesAdminView').then((m) => ({ default: m.LicensesAdminView })),
+);
+const ReportsView = lazy(() =>
+  import('./components/ReportsView').then((m) => ({ default: m.ReportsView })),
+);
+const SetupView = lazy(() =>
+  import('./components/SetupAndInfoViews').then((m) => ({ default: m.SetupView })),
+);
+const QuickTourView = lazy(() =>
+  import('./components/SetupAndInfoViews').then((m) => ({ default: m.QuickTourView })),
+);
+const SupportAndLicenseView = lazy(() =>
+  import('./components/SetupAndInfoViews').then((m) => ({ default: m.SupportAndLicenseView })),
+);
+const TreasuryView = lazy(() =>
+  import('./components/TreasuryView').then((m) => ({ default: m.TreasuryView })),
+);
+const WarehouseOpsView = lazy(() =>
+  import('./components/WarehouseOpsView').then((m) => ({ default: m.WarehouseOpsView })),
+);
 import {
   DEFAULT_OWNER_WORKSPACE_ID,
   getRoleLabel,
@@ -1039,6 +1068,13 @@ export default function App() {
 
       {/* Main Active Tab Viewport */}
       <main className="flex-1 overflow-y-auto">
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center py-20 text-sm opacity-70">
+              جارٍ تحميل القسم…
+            </div>
+          }
+        >
         {activeTab.type === 'home' && <HomeTileLauncher db={db} onOpenTab={openTab} />}
         {activeTab.type === 'inventory' && (
           <InventoryView db={db} onUpdateDb={updateDb} onOpenTab={openTab} />
@@ -1132,6 +1168,7 @@ export default function App() {
             connectedDevicesCount={cloudMembers.length}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Bottom Action & Theme Strip */}
