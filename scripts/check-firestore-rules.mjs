@@ -38,6 +38,7 @@ for (const fn of [
   'isWorkspaceOwner',
   'isWorkspaceAdmin',
   'isWorkspaceMember',
+  'isBootstrappedAdmin',
 ]) {
   check(`gate function ${fn}() exists`, new RegExp(`function\\s+${fn}\\s*\\(`).test(rules));
 }
@@ -80,6 +81,33 @@ for (const collection of ['licenses', 'userProfiles', 'appSettings']) {
 const open = (rules.match(/\{/g) ?? []).length;
 const close = (rules.match(/\}/g) ?? []).length;
 check(`balanced braces (${open} open / ${close} close)`, open === close);
+
+// 8. Every allow statement must carry an explicit condition.
+const allowStatements = rules.match(/^\s*allow\b[^;]*;/gm) ?? [];
+check('at least one allow statement exists', allowStatements.length > 0);
+check(
+  'every allow statement has an `if` condition',
+  allowStatements.every((stmt) => /:\s*if\b/.test(stmt)),
+);
+
+// 9. Broad read/write grants are only allowed as the deny-all `if false`.
+check(
+  'no broad `allow read`/`allow write` grant other than deny-all',
+  !/allow\s+(read|write)\b(?!\s*,\s*write\s*:\s*if\s+false)/.test(rules),
+);
+
+// 10. Sensitive top-level collections stay locked down.
+check('licenses list is admin-only', /match\s+\/licenses\/\{[\s\S]*?allow\s+list:\s*if\s+isBootstrappedAdmin\(\)/.test(rules));
+check('userProfiles list is admin-only', /match\s+\/userProfiles\/\{[\s\S]*?allow\s+list:\s*if\s+isBootstrappedAdmin\(\)/.test(rules));
+check('appSettings list is denied', /match\s+\/appSettings\/\{[\s\S]*?allow\s+list:\s*if\s+false/.test(rules));
+check('appSettings delete is denied', /match\s+\/appSettings\/\{[\s\S]*?allow\s+delete:\s*if\s+false/.test(rules));
+
+// 11. Schema allowlists and temporal integrity must not be stripped out.
+const count = (re) => (rules.match(re) ?? []).length;
+check('key allowlists (hasOnly) still present', count(/\.hasOnly\(/g) >= 20);
+check('update field allowlists (affectedKeys) still present', count(/affectedKeys\(\)\.hasOnly\(/g) >= 10);
+check('server-time checks (request.time) still present', count(/request\.time/g) >= 20);
+check('id validation (isValidId) still widely applied', count(/isValidId\(/g) >= 30);
 
 if (failures.length > 0) {
   console.error('Firestore rules check FAILED:');

@@ -1059,19 +1059,29 @@ export function formatMoney(amount: number, currency: string): string {
   return `${formatted} ${currency}`;
 }
 
-export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
+export function buildCsvContent(headers: string[], rows: (string | number)[][]): string {
   const escapeCell = (val: string | number) => {
-    const str = String(val ?? '');
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    let str = String(val ?? '');
+    // Neutralize spreadsheet formula injection in text cells (OWASP guidance).
+    // Numeric cells keep their type, so negative amounts stay numeric.
+    if (typeof val === 'string' && /^[\s]*[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;
   };
-  const csvContent =
+  return (
     '\uFEFF' +
     [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join(
       '\n'
-    );
+    )
+  );
+}
+
+export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
+  const csvContent = buildCsvContent(headers, rows);
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
