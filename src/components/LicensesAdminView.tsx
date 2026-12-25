@@ -29,6 +29,14 @@ import {
   saveSupportConfig,
   updateLicense,
 } from '../lib/licensing';
+import {
+  LicenseAdminFilter,
+  buildExtensionPatch,
+  calcLicenseStats,
+  daysUntilExpiry,
+  filterLicenses,
+  nextToggleStatus,
+} from '../lib/licenseAdmin';
 
 interface LicensesAdminViewProps {
   firebaseUser: User | null;
@@ -64,8 +72,9 @@ export function LicensesAdminView({
 
   // Filters
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'unused' | 'active' | 'inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<LicenseAdminFilter>('all');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [customDays, setCustomDays] = useState('90');
   const [confirmAction, setConfirmAction] = useState<{
     kind: 'delete' | 'reset';
     lic: LicenseRecord;
@@ -171,7 +180,7 @@ export function LicensesAdminView({
   async function handleToggleSuspend(lic: LicenseRecord) {
     setBusyCode(lic.code);
     setErrorMsg('');
-    const nextStatus = lic.status === 'suspended' ? (lic.ownerUid ? 'active' : 'unused') : 'suspended';
+    const nextStatus = nextToggleStatus(lic);
     try {
       await updateLicense(lic, { status: nextStatus });
       setLicenses((prev) =>
@@ -192,23 +201,15 @@ export function LicensesAdminView({
   async function handleExtend(lic: LicenseRecord, days: number) {
     setBusyCode(lic.code);
     setErrorMsg('');
-    const base =
-      lic.expiresAt && lic.expiresAt > new Date().toISOString().slice(0, 10)
-        ? new Date(`${lic.expiresAt}T00:00:00Z`)
-        : new Date();
-    base.setUTCDate(base.getUTCDate() + days);
-    const nextExpiry = base.toISOString().slice(0, 10);
-    const nextStatus = lic.status === 'suspended' && lic.ownerUid ? 'active' : lic.status;
+    const patch = buildExtensionPatch(lic, days);
     try {
-      await updateLicense(lic, { expiresAt: nextExpiry, status: nextStatus });
+      await updateLicense(lic, patch);
       setLicenses((prev) =>
-        prev.map((item) =>
-          item.code === lic.code ? { ...item, expiresAt: nextExpiry, status: nextStatus } : item
-        )
+        prev.map((item) => (item.code === lic.code ? { ...item, ...patch } : item))
       );
-      flashMessage(`تم تجديد الترخيص ${lic.code} حتى ${nextExpiry}.`);
+      flashMessage(`تم تمديد اشتراك ${lic.code} حتى ${patch.expiresAt}${patch.status === 'active' && lic.status !== 'active' ? ' وإعادة تفعيله' : ''}.`);
     } catch {
-      setErrorMsg('تعذر تجديد الترخيص.');
+      setErrorMsg('تعذر تمديد الاشتراك.');
     } finally {
       setBusyCode(null);
     }
@@ -248,34 +249,12 @@ export function LicensesAdminView({
     }
   }
 
-  const stats = useMemo(() => {
-    let unused = 0;
-    let active = 0;
-    let inactive = 0;
-    for (const lic of licenses) {
-      if (lic.status === 'unused') unused += 1;
-      else if (lic.status === 'suspended' || isLicenseExpired(lic)) inactive += 1;
-      else active += 1;
-    }
-    return { total: licenses.length, unused, active, inactive };
-  }, [licenses]);
+  const stats = useMemo(() => calcLicenseStats(licenses), [licenses]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return licenses.filter((lic) => {
-      const expired = isLicenseExpired(lic);
-      if (statusFilter === 'unused' && lic.status !== 'unused') return false;
-      if (statusFilter === 'active' && (lic.status !== 'active' || expired)) return false;
-      if (statusFilter === 'inactive' && lic.status !== 'suspended' && !expired) return false;
-      if (!q) return true;
-      return (
-        lic.code.toLowerCase().includes(q) ||
-        lic.customerName.toLowerCase().includes(q) ||
-        lic.ownerEmail.toLowerCase().includes(q) ||
-        lic.workspaceId.toLowerCase().includes(q)
-      );
-    });
-  }, [licenses, search, statusFilter]);
+  const filtered = useMemo(
+    () => filterLicenses(licenses, statusFilter, search),
+    [licenses, search, statusFilter]
+  );
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
@@ -306,6 +285,9 @@ export function LicensesAdminView({
           </div>
           <div>
             موقوف/منتهي: <strong className="font-mono-num text-base text-rose-600 dark:text-rose-400">{stats.inactive}</strong>
+          </div>
+          <div>
+            ينتهي قريبًا: <strong className="font-mono-num text-base text-amber-600 dark:text-amber-400">{stats.expiringSoon}</strong>
           </div>
           <button
             type="button"
@@ -475,6 +457,7 @@ export function LicensesAdminView({
                   ['unused', 'متاح للبيع'],
                   ['active', 'مفعّل'],
                   ['inactive', 'موقوف / منتهي'],
+                  ['expiring', 'ينتهي قريبًا'],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -491,6 +474,17 @@ export function LicensesAdminView({
                 </button>
               ))}
             </div>
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-300">
+              تمديد مخصص (يوم)
+              <input
+                type="number"
+                min="1"
+                max="3650"
+                value={customDays}
+                onChange={(e) => setCustomDays(e.target.value)}
+                className="w-20 px-2 py-1.5 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
+              />
+            </label>
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
               <input
@@ -572,6 +566,15 @@ export function LicensesAdminView({
                           <div className="font-mono-num text-[11px] text-slate-500 dark:text-zinc-400">
                             {lic.plan === 'lifetime' ? 'مفتوح' : lic.expiresAt || '-'}
                           </div>
+                          {(() => {
+                            const left = daysUntilExpiry(lic);
+                            if (left === null) return null;
+                            return (
+                              <div className={`text-[10px] font-bold ${left < 0 ? 'text-rose-600' : left <= 30 ? 'text-amber-600' : 'text-slate-500'}`}>
+                                {left < 0 ? `منتهي منذ ${-left} يوم` : left === 0 ? 'ينتهي اليوم' : `متبقي ${left} يوم`}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <span
@@ -609,6 +612,17 @@ export function LicensesAdminView({
                                 className="px-2 py-1 text-[10px] font-bold bg-[#00A8E8]/15 text-[#00A8E8] hover:bg-[#00A8E8]/25 cursor-pointer disabled:opacity-40"
                               >
                                 +{lic.plan === 'monthly' ? '30ي' : '1س'}
+                              </button>
+                            )}
+                            {lic.plan !== 'lifetime' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleExtend(lic, Number(customDays) || 90)}
+                                title={`تمديد مخصص +${Number(customDays) || 90} يوم`}
+                                className="px-2 py-1 text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 cursor-pointer disabled:opacity-40"
+                              >
+                                +مخصص
                               </button>
                             )}
                             <button
