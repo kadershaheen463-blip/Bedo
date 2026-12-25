@@ -24,6 +24,7 @@ import {
   todayISO,
   uid,
 } from '../store/erpStore';
+import { calcInvoiceTotals, filterInvoices } from '../lib/invoicesList';
 import {
   ErpDatabase,
   InvoiceDocType,
@@ -59,50 +60,16 @@ export function InvoicesListView({
   const [payNotes, setPayNotes] = useState('');
   const [payFeedback, setPayFeedback] = useState('');
 
-  const filtered = useMemo(() => {
-    const q = normalizeSearchText(search);
-    const base = db.invoices.filter((inv) => {
-      if (filterDoc !== 'all' && inv.docType !== filterDoc) return false;
-      if (rangeFrom && inv.date < rangeFrom) return false;
-      if (rangeTo && inv.date > rangeTo) return false;
-      return true;
-    });
-    if (!q) return base;
-    return base
-      .map((inv) => ({
-        inv,
-        rank: getSearchMatchRank(q, inv.accountName, [inv.number, inv.warehouseName, inv.date]),
-      }))
-      .filter((entry) => entry.rank !== -1)
-      .sort((a, b) => a.rank - b.rank)
-      .map((entry) => entry.inv);
-  }, [db.invoices, filterDoc, rangeFrom, rangeTo, search]);
+  const filtered = useMemo(
+    () =>
+      filterInvoices(db.invoices, { filterDoc, search, rangeFrom, rangeTo }, {
+        normalize: normalizeSearchText,
+        rank: getSearchMatchRank,
+      }),
+    [db.invoices, filterDoc, rangeFrom, rangeTo, search]
+  );
 
-  const filteredTotals = useMemo(() => {
-    return filtered.reduce(
-      (acc, inv) => {
-        const nextNet = acc.netTotal + inv.netTotal;
-        const nextPaid = acc.paidAmount + inv.paidAmount;
-        const nextRem = acc.remainingAmount + inv.remainingAmount;
-        const saleDelta =
-          inv.docType === 'sale' ? inv.netTotal : inv.docType === 'sale_return' ? -inv.netTotal : 0;
-        const purchaseDelta =
-          inv.docType === 'purchase'
-            ? inv.netTotal
-            : inv.docType === 'purchase_return'
-              ? -inv.netTotal
-              : 0;
-        return {
-          netTotal: nextNet,
-          paidAmount: nextPaid,
-          remainingAmount: nextRem,
-          netSales: acc.netSales + saleDelta,
-          netPurchases: acc.netPurchases + purchaseDelta,
-        };
-      },
-      { netTotal: 0, paidAmount: 0, remainingAmount: 0, netSales: 0, netPurchases: 0 }
-    );
-  }, [filtered]);
+  const filteredTotals = useMemo(() => calcInvoiceTotals(filtered), [filtered]);
 
   function convertQuoteToSale(quote: InvoiceDocument) {
     if (quote.docType !== 'quote' || quote.convertedToSaleId) return;
