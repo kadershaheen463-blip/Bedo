@@ -23,6 +23,7 @@ import {
 } from '../store/erpStore';
 import { ErpDatabase, TreasuryAccount, TreasuryVoucher, VoucherType } from '../types/erp';
 import { SearchableAccountSelect } from './SearchableAccountSelect';
+import { calcVoucherTotals, filterVouchers } from '../lib/treasury';
 
 interface TreasuryViewProps {
   db: ErpDatabase;
@@ -68,43 +69,17 @@ export function TreasuryView({
 
   const totalBalance = useMemo(() => computeTreasuryBalance(db), [db]);
 
-  const filteredVouchers = useMemo(() => {
-    const q = normalizeSearchText(voucherSearch);
-    const base = db.vouchers.filter((v) => {
-      if (filterType !== 'all' && v.type !== filterType) return false;
-      if (filterTreasury !== 'all' && (v.treasuryAccountId || 'trs_cash') !== filterTreasury) {
-        return false;
-      }
-      if (rangeFrom && v.date < rangeFrom) return false;
-      if (rangeTo && v.date > rangeTo) return false;
-      return true;
-    });
-    if (!q) return base;
-    return base
-      .map((v) => ({
-        v,
-        rank: getSearchMatchRank(q, v.accountName || v.category, [
-          v.number,
-          v.date,
-          v.category,
-          v.notes,
-          v.treasuryAccountName,
-        ]),
-      }))
-      .filter((entry) => entry.rank !== -1)
-      .sort((a, b) => a.rank - b.rank)
-      .map((entry) => entry.v);
-  }, [db.vouchers, filterType, filterTreasury, voucherSearch, rangeFrom, rangeTo]);
+  const filteredVouchers = useMemo(
+    () =>
+      filterVouchers(
+        db.vouchers,
+        { filterType, filterTreasury, search: voucherSearch, rangeFrom, rangeTo },
+        { normalize: normalizeSearchText, rank: getSearchMatchRank }
+      ),
+    [db.vouchers, filterType, filterTreasury, voucherSearch, rangeFrom, rangeTo]
+  );
 
-  const filteredTotals = useMemo(() => {
-    let receipts = 0;
-    let payments = 0;
-    for (const v of filteredVouchers) {
-      if (v.type === 'receipt') receipts += v.amount;
-      else payments += v.amount;
-    }
-    return { receipts, payments, net: receipts - payments };
-  }, [filteredVouchers]);
+  const filteredTotals = useMemo(() => calcVoucherTotals(filteredVouchers), [filteredVouchers]);
 
   function switchVoucherType(next: VoucherType) {
     setVoucherType(next);
