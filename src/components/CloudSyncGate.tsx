@@ -32,6 +32,7 @@ import {
   buildWhatsAppUrl,
   normalizeLicenseCode,
   renewWorkspaceLicense,
+  startFreeTrialAndCreateWorkspace,
   saveMemberUserProfile,
 } from '../lib/licensing';
 import { createSeedDatabase, loadDatabase, saveActiveWorkspaceId } from '../store/erpStore';
@@ -64,6 +65,7 @@ function mapLicenseError(err: unknown): string {
   const code = err instanceof Error ? err.message : String(err || '');
   if (code.includes('INVALID_CODE')) return 'يرجى إدخال كود ترخيص صحيح (مثال: SHN-XXXX-XXXX-XXXX).';
   if (code.includes('NOT_FOUND')) return 'كود الترخيص غير موجود. تأكد من كتابته بشكل صحيح.';
+  if (code.includes('TRIAL_ALREADY_USED')) return 'استخدمت التجربة المجانية بالفعل على هذا الحساب. فعّل اشتراكًا بكود أو تواصل مع الدعم.';
   if (code.includes('ALREADY_USED')) return 'هذا الكود مستخدم أو موقوف بالفعل. تواصل مع الموزع للحصول على كود جديد.';
   if (code.toLowerCase().includes('permission')) {
     return 'تم رفض العملية. تأكد أن الكود متاح وغير مستخدم وأن حساب Google موثّق.';
@@ -94,7 +96,7 @@ export function CloudSyncGate({
   const [busy, setBusy] = useState(false);
 
   // Onboarding mode for new non-owner accounts
-  const [onboardingMode, setOnboardingMode] = useState<'activate' | 'join'>('activate');
+  const [onboardingMode, setOnboardingMode] = useState<'trial' | 'activate' | 'join'>('trial');
   const [licenseCode, setLicenseCode] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [includeSampleCatalog, setIncludeSampleCatalog] = useState(false);
@@ -228,6 +230,56 @@ export function CloudSyncGate({
     }
   }
 
+  function buildInitialData() {
+    const seed = createSeedDatabase();
+    return {
+      ...seed,
+      settings: {
+        ...seed.settings,
+        companyName: companyName.trim(),
+        licensedTo: companyName.trim(),
+        openingCashBalance: 0,
+      },
+      users: seed.users.map((u) =>
+        u.id === 'usr_admin' ? { ...u, name: firebaseUser?.displayName || 'مدير النظام' } : u
+      ),
+      warehouses: [seed.warehouses[0]],
+      treasuryAccounts: seed.treasuryAccounts.map((t) => ({ ...t, openingBalance: 0 })),
+      items: includeSampleCatalog ? seed.items : [],
+      accounts: seed.accounts.filter((a) => a.id === 'acc_cash_cust'),
+      invoices: [],
+      vouchers: [],
+      warehouseOps: [],
+      installmentPlans: [],
+    };
+  }
+
+  async function handleStartFreeTrial(e: React.FormEvent) {
+    e.preventDefault();
+    if (!firebaseUser) return;
+    if (!companyName.trim()) {
+      setAuthError('يرجى كتابة اسم الشركة أو المحل.');
+      return;
+    }
+    setAuthError('');
+    setBusy(true);
+    try {
+      const { workspaceId: newWsId } = await startFreeTrialAndCreateWorkspace(
+        firebaseUser,
+        companyName.trim(),
+        buildInitialData(),
+        includeSampleCatalog
+      );
+      saveActiveWorkspaceId(newWsId);
+      onWorkspaceSelected(newWsId);
+      onAccessGranted();
+    } catch (err) {
+      setAuthError(mapLicenseError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleActivateLicense(e: React.FormEvent) {
     e.preventDefault();
     if (!firebaseUser) return;
@@ -243,33 +295,11 @@ export function CloudSyncGate({
     setAuthError('');
     setBusy(true);
     try {
-      const seed = createSeedDatabase();
-      const initialData = {
-        ...seed,
-        settings: {
-          ...seed.settings,
-          companyName: companyName.trim(),
-          licensedTo: companyName.trim(),
-          openingCashBalance: 0,
-        },
-        users: seed.users.map((u) =>
-          u.id === 'usr_admin' ? { ...u, name: firebaseUser.displayName || 'مدير النظام' } : u
-        ),
-        warehouses: [seed.warehouses[0]],
-        treasuryAccounts: seed.treasuryAccounts.map((t) => ({ ...t, openingBalance: 0 })),
-        items: includeSampleCatalog ? seed.items : [],
-        accounts: seed.accounts.filter((a) => a.id === 'acc_cash_cust'),
-        invoices: [],
-        vouchers: [],
-        warehouseOps: [],
-        installmentPlans: [],
-      };
-
       const { workspaceId: newWsId } = await activateLicenseAndCreateWorkspace(
         firebaseUser,
         cleanCode,
         companyName.trim(),
-        initialData,
+        buildInitialData(),
         includeSampleCatalog
       );
       saveActiveWorkspaceId(newWsId);
@@ -374,11 +404,12 @@ export function CloudSyncGate({
           <div className="bg-zinc-800/80 border border-white/10 p-4 space-y-2 text-xs text-zinc-300 leading-relaxed">
             <div className="flex items-center gap-2 text-[#E5C558] font-bold">
               <Cloud className="w-4 h-4" />
-              <span>تسجيل الدخول للبدء أو تفعيل كود الترخيص</span>
+              <span>جرّب صقر مجانًا 10 أيام أو فعّل اشتراكك</span>
             </div>
             <p>
-              سجّل بحساب Google لربط هذا الجهاز بشركتك، أو لتفعيل اشتراك شركة جديدة بكود ترخيص، أو
-              للانضمام كموظف إلى شركة مفعّلة.
+              سجّل بحساب Google لبدء تجربة مجانية 10 أيام لشركة جديدة، أو لربط هذا الجهاز بشركتك، أو
+              لتفعيل اشتراك بكود ترخيص، أو للانضمام كموظف إلى شركة مفعّلة. بعد التجربة: 199 جنيهًا
+              شهريًا أو 1,990 سنويًا أو 5,990 مدى الحياة.
             </p>
           </div>
 
@@ -487,7 +518,7 @@ export function CloudSyncGate({
               {isSuspended ? <Ban className="w-6 h-6 shrink-0" /> : <Clock className="w-6 h-6 shrink-0" />}
               <div>
                 <h2 className="text-base font-bold text-white">
-                  {isSuspended ? 'تم إيقاف هذا الترخيص مؤقتاً' : 'انتهت صلاحية الاشتراك'}
+                  {isSuspended ? 'تم إيقاف هذا الترخيص مؤقتاً' : activeLicense?.plan === 'trial' ? 'انتهت التجربة المجانية' : 'انتهت صلاحية الاشتراك'}
                 </h2>
                 <p className="text-xs text-zinc-400">{firebaseUser.email}</p>
               </div>
@@ -510,9 +541,9 @@ export function CloudSyncGate({
               </p>
             ) : (
               <p>
-                انتهت مدة ترخيص شركتك بتاريخ{' '}
+                {activeLicense?.plan === 'trial' ? 'انتهت تجربتك المجانية (10 أيام) بتاريخ ' : 'انتهت مدة ترخيص شركتك بتاريخ '}
                 <strong className="font-mono-num text-amber-300">{activeLicense?.expiresAt || 'غير محدد'}</strong>.
-                بياناتك محفوظة بأمان، أدخل كود تجديد جديد بالأسفل لاستكمال العمل فوراً.
+                بياناتك محفوظة بأمان، أدخل كود اشتراك جديد بالأسفل لاستكمال العمل فوراً (199 جنيهًا شهريًا أو 1,990 سنويًا أو 5,990 مدى الحياة).
               </p>
             )}
             {activeLicense?.code && (
@@ -695,7 +726,23 @@ export function CloudSyncGate({
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 border border-white/15 bg-zinc-800/60">
+          <div className="grid grid-cols-3 border border-white/15 bg-zinc-800/60">
+            <button
+              type="button"
+              onClick={() => {
+                setOnboardingMode('trial');
+                setAuthError('');
+                setReqSent(false);
+              }}
+              className={`py-2.5 px-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                onboardingMode === 'trial'
+                  ? 'bg-[#A16207] text-white'
+                  : 'text-zinc-300 hover:bg-zinc-700/60'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              تجربة مجانية 10 أيام
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -710,7 +757,7 @@ export function CloudSyncGate({
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
-              تفعيل شركة جديدة بكود
+              تفعيل بكود
             </button>
             <button
               type="button"
@@ -725,11 +772,60 @@ export function CloudSyncGate({
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              الانضمام كموظف لشركة
+              انضمام كموظف
             </button>
           </div>
 
-          {onboardingMode === 'activate' ? (
+          {onboardingMode === 'trial' ? (
+            <form onSubmit={handleStartFreeTrial} className="space-y-4">
+              <div className="bg-[#A16207]/15 border border-[#A16207]/50 p-3.5 text-xs text-zinc-200 leading-relaxed">
+                <strong className="text-[#E5C558] block text-sm">10 أيام سماح مجانًا لأي مستخدم جديد</strong>
+                جرّب صقر كاملًا دون كود أو دفع. سيظهر لك عدد الأيام المتبقية وتنبيه قبل انتهاء
+                التجربة، وبعدها الاشتراك 199 جنيهًا شهريًا أو 1,990 سنويًا أو 5,990 مدى الحياة.
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">اسم الشركة أو المحل</label>
+                <input
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="مثال: شركة النور للتجارة"
+                  className="w-full px-3 py-2 text-sm bg-zinc-800 border border-white/15 text-white"
+                  required
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 bg-zinc-800/70 border border-white/10 text-xs text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeSampleCatalog}
+                  onChange={(e) => setIncludeSampleCatalog(e.target.checked)}
+                  className="mt-0.5 accent-[#A16207]"
+                />
+                <span>
+                  <strong className="text-white block">إضافة دليل أصناف تجريبي (سباكة)</strong>
+                  اتركها غير محددة إذا كنت تريد البدء بقاعدة بيانات فارغة تماماً لإدخال أصنافك الخاصة.
+                </span>
+              </label>
+
+              {authError && (
+                <div className="flex items-center gap-2 text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 bg-[#A16207] hover:bg-[#854D0E] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+                ابدأ التجربة المجانية 10 أيام
+              </button>
+            </form>
+          ) : onboardingMode === 'activate' ? (
             <form onSubmit={handleActivateLicense} className="space-y-4">
               <p className="text-xs text-zinc-300 leading-relaxed">
                 أدخل كود الترخيص الذي حصلت عليه لإنشاء مساحة عمل سحابية مستقلة خاصة بشركتك وبياناتك

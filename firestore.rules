@@ -365,7 +365,7 @@ service cloud.firestore {
         data.code.size() >= 6 &&
         data.code.size() <= 40 &&
         data.code.matches('^[A-Z0-9\\-]+$') &&
-        data.plan in ['monthly', 'yearly', 'lifetime'] &&
+        data.plan in ['trial', 'monthly', 'yearly', 'lifetime'] &&
         data.status in ['unused', 'active', 'suspended'] &&
         isValidStr(data.customerName, 120) &&
         data.maxDevices is number &&
@@ -416,6 +416,19 @@ service cloud.firestore {
         (!('lifetimePrice' in data) || (data.lifetimePrice is number && data.lifetimePrice >= 0 && data.lifetimePrice <= 10000000)) &&
         (!('currency' in data) || isValidNonEmptyStr(data.currency, 16)) &&
         data.updatedAt is timestamp;
+    }
+
+
+    function padded2(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+
+    function dateString(ts) {
+      return string(ts.year()) + '-' + padded2(ts.month()) + '-' + padded2(ts.day());
+    }
+
+    function freeTrialExpiryDate() {
+      return dateString(request.time + duration.value(10, 'd'));
     }
 
     // 4. Collection Rules
@@ -737,12 +750,31 @@ service cloud.firestore {
         existing().status == 'unused'
       );
       allow list: if isBootstrappedAdmin();
-      allow create: if isBootstrappedAdmin() &&
-        isValidId(licenseCode) &&
+      allow create: if isValidId(licenseCode) &&
         isValidLicense(incoming(), licenseCode) &&
         incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          isBootstrappedAdmin() ||
+          (
+            // One-time 10-day free trial, created by the new account itself.
+            // The deterministic code makes a second trial for the same uid
+            // impossible, and the expiry is pinned to request.time + 10 days.
+            isVerifiedUser() &&
+            licenseCode == 'TRIAL-' + request.auth.uid.upper() &&
+            incoming().plan == 'trial' &&
+            incoming().status == 'active' &&
+            incoming().price == 0 &&
+            incoming().maxDevices <= 5 &&
+            incoming().expiresAt == freeTrialExpiryDate() &&
+            incoming().ownerUid == request.auth.uid &&
+            incoming().ownerEmail == request.auth.token.email &&
+            incoming().workspaceId.matches('^ws_[a-zA-Z0-9_\\-]+$') &&
+            existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
+            getAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.ownerUid == request.auth.uid
+          )
+        );
       allow update: if isVerifiedUser() &&
         isValidId(licenseCode) &&
         isValidLicense(incoming(), licenseCode) &&

@@ -1,4 +1,6 @@
-export type LicensePlan = 'monthly' | 'yearly' | 'lifetime';
+export type LicensePlan = 'trial' | 'monthly' | 'yearly' | 'lifetime';
+
+export const FREE_TRIAL_DAYS = 10;
 export type LicenseStatus = 'unused' | 'active' | 'suspended';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -28,7 +30,7 @@ export function generateLicenseCode(prefix = 'SHN'): string {
 export function computeExpiryDate(plan: LicensePlan, baseDateISO?: string): string {
   if (plan === 'lifetime') return '';
   const start = baseDateISO && baseDateISO > todayISO() ? new Date(`${baseDateISO}T00:00:00Z`) : new Date();
-  start.setUTCDate(start.getUTCDate() + (plan === 'monthly' ? 30 : 365));
+  start.setUTCDate(start.getUTCDate() + (plan === 'trial' ? FREE_TRIAL_DAYS : plan === 'monthly' ? 30 : 365));
   return start.toISOString().slice(0, 10);
 }
 
@@ -41,6 +43,7 @@ export function isLicenseExpired(
 }
 
 export function getPlanLabel(plan: LicensePlan): string {
+  if (plan === 'trial') return 'تجربة مجانية (10 أيام)';
   if (plan === 'monthly') return 'شهري (30 يوم)';
   if (plan === 'yearly') return 'سنوي (365 يوم)';
   return 'مدى الحياة';

@@ -38,6 +38,7 @@ import {
   markOfflineReadyDevice,
 } from './lib/offlineSyncQueue';
 import { getExpiryNotice } from './lib/subscriptionPlans';
+import { daysUntilExpiry } from './lib/licenseAdmin';
 import { CloudSyncGate, LicenseGateStatus } from './components/CloudSyncGate';
 import { SahlBrandIcon } from './components/ErpLogo';
 import { HomeTileLauncher } from './components/HomeTileLauncher';
@@ -792,11 +793,16 @@ export default function App() {
     : '';
   const showExpiryNotice =
     expiryNotice.level !== 'none' && expiryNoticeDismissedFor !== expiryNoticeKey;
+  const renewalPlan = activeLicense?.plan === 'trial' ? 'monthly' : activeLicense?.plan;
+  const trialDaysLeft =
+    activeLicense?.plan === 'trial' && activeLicense.status === 'active'
+      ? daysUntilExpiry(activeLicense)
+      : null;
   const renewalWhatsAppUrl =
-    showExpiryNotice && supportConfig.whatsappPhone
+    showExpiryNotice && supportConfig.whatsappPhone && renewalPlan
       ? buildWhatsAppUrl(
           supportConfig.whatsappPhone,
-          `السلام عليكم، أرغب في تجديد اشتراك صقر (${getPlanLabel(activeLicense!.plan)}) للشركة ${db.settings.companyName}. الكود: ${activeLicense!.code}، ينتهي: ${activeLicense!.expiresAt}، سعر التجديد: ${formatPlanPrice(priceForPlan(supportConfig, activeLicense!.plan), supportConfig.currency)}.`
+          `السلام عليكم، أرغب في ${activeLicense!.plan === 'trial' ? 'الاشتراك في' : 'تجديد اشتراك'} صقر (${getPlanLabel(renewalPlan)}) للشركة ${db.settings.companyName}. الكود: ${activeLicense!.code}، ينتهي: ${activeLicense!.expiresAt}، السعر: ${formatPlanPrice(priceForPlan(supportConfig, renewalPlan), supportConfig.currency)}.`
         )
       : '';
 
@@ -819,6 +825,14 @@ export default function App() {
             <span>
               المستخدم : {activeUser.name} ({getRoleLabel(activeUser.role)})
             </span>
+            {trialDaysLeft !== null && trialDaysLeft >= 0 && (
+              <>
+                <span className="text-slate-400">||</span>
+                <span className="bg-amber-100 text-amber-900 border border-amber-400 px-2 py-0.5">
+                  التجربة المجانية: متبقي {trialDaysLeft} {trialDaysLeft === 1 ? 'يوم' : 'أيام'} (حتى {activeLicense!.expiresAt})
+                </span>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             {!isOnline ? (

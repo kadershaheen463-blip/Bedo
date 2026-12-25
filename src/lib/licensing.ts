@@ -20,6 +20,7 @@ import {
   LicensePlan,
   LicenseStatus,
   buildWhatsAppUrl,
+  FREE_TRIAL_DAYS,
   computeExpiryDate,
   generateLicenseCode,
   getLicenseStatusLabel,
@@ -29,6 +30,7 @@ import {
   normalizeWhatsAppDigits,
 } from './licenseUtils';
 import {
+  DEFAULT_PLAN_PRICING,
   PlanPricing,
   clampBulkQuantity,
   generateUniqueLicenseCodes,
@@ -38,6 +40,7 @@ import {
 } from './subscriptionPlans';
 
 export {
+  FREE_TRIAL_DAYS,
   buildWhatsAppUrl,
   computeExpiryDate,
   generateLicenseCode,
@@ -148,7 +151,7 @@ export async function getLicenseByCode(rawCode: string): Promise<LicenseRecord |
     const d = snap.data();
     return {
       code: String(d.code || code),
-      plan: (['monthly', 'yearly', 'lifetime'].includes(String(d.plan)) ? d.plan : 'yearly') as LicensePlan,
+      plan: (['trial', 'monthly', 'yearly', 'lifetime'].includes(String(d.plan)) ? d.plan : 'yearly') as LicensePlan,
       status: (['unused', 'active', 'suspended'].includes(String(d.status)) ? d.status : 'unused') as LicenseStatus,
       customerName: String(d.customerName || ''),
       maxDevices: Number(d.maxDevices || 5),
@@ -180,7 +183,7 @@ export async function listAllLicenses(): Promise<LicenseRecord[]> {
       const d = docSnap.data();
       return {
         code: String(d.code || docSnap.id),
-        plan: (['monthly', 'yearly', 'lifetime'].includes(String(d.plan)) ? d.plan : 'yearly') as LicensePlan,
+        plan: (['trial', 'monthly', 'yearly', 'lifetime'].includes(String(d.plan)) ? d.plan : 'yearly') as LicensePlan,
         status: (['unused', 'active', 'suspended'].includes(String(d.status)) ? d.status : 'unused') as LicenseStatus,
         customerName: String(d.customerName || ''),
         maxDevices: Number(d.maxDevices || 5),
@@ -481,6 +484,114 @@ export async function activateLicenseAndCreateWorkspace(
   };
 }
 
+export function freeTrialLicenseCode(uid: string): string {
+  return `TRIAL-${uid.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()}`;
+}
+
+/**
+ * Start the one-time 10-day free trial for a brand-new account.
+ * The deterministic license code (one per Firebase uid) prevents a second
+ * trial for the same account; Firestore rules enforce the same constraint.
+ */
+export async function startFreeTrialAndCreateWorkspace(
+  user: User,
+  companyName: string,
+  initialDb: ErpDatabase,
+  includeCatalog: boolean
+): Promise<{ workspaceId: string; license: LicenseRecord }> {
+  const code = freeTrialLicenseCode(user.uid);
+  const existingTrial = await getLicenseByCode(code).catch(() => null);
+  if (existingTrial) {
+    throw new Error('TRIAL_ALREADY_USED');
+  }
+  const existingProfile = await getUserProfile(user.uid).catch(() => null);
+  if (existingProfile?.licenseCode) {
+    throw new Error('TRIAL_ALREADY_USED');
+  }
+
+  const shortUid = user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toLowerCase() || 'usr';
+  const workspaceId = sanitizeFirestoreId(`ws_${shortUid}_${Date.now().toString(36)}`, 'ws');
+  const s = initialDb.settings;
+  const finalCompany = clipNonEmpty(companyName, 'شركتي', 120);
+  const expiresAt = computeExpiryDate('trial');
+  const license: LicenseRecord = {
+    code,
+    plan: 'trial',
+    status: 'active',
+    customerName: finalCompany,
+    maxDevices: 5,
+    price: 0,
+    currency: 'ج.م',
+    expiresAt,
+    workspaceId,
+    ownerUid: user.uid,
+    ownerEmail: user.email || '',
+    notes: `تجربة مجانية ${FREE_TRIAL_DAYS} أيام`,
+    createdByUid: user.uid,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'workspaces', workspaceId), {
+    id: workspaceId,
+    ownerUid: sanitizeFirestoreId(user.uid, 'usr'),
+    ownerEmail: clipNonEmpty(user.email || BOOTSTRAPPED_ADMIN_EMAIL, BOOTSTRAPPED_ADMIN_EMAIL, 160),
+    companyName: finalCompany,
+    licensedTo: finalCompany,
+    currency: clipNonEmpty(s.currency, 'ج.م', 16),
+    defaultTaxRate: Number(s.defaultTaxRate) || 0,
+    phone: clip(s.phone, 40),
+    address: clip(s.address, 240),
+    invoiceFooter: clip(`شكراً لتعاملكم معنا — ${finalCompany}`, 400),
+    openingCashBalance: 0,
+    seeded: includeCatalog,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'licenses', code), {
+    code,
+    plan: 'trial',
+    status: 'active',
+    customerName: finalCompany,
+    maxDevices: 5,
+    price: 0,
+    currency: 'ج.م',
+    expiresAt,
+    workspaceId,
+    ownerUid: sanitizeFirestoreId(user.uid, 'usr'),
+    ownerEmail: clipNonEmpty(user.email || '', 'buyer@local', 160),
+    notes: license.notes,
+    createdByUid: sanitizeFirestoreId(user.uid, 'usr'),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'userProfiles', user.uid), {
+    uid: sanitizeFirestoreId(user.uid, 'usr'),
+    email: clipNonEmpty(user.email || '', 'buyer@local', 160),
+    displayName: clipNonEmpty(user.displayName || finalCompany, finalCompany, 100),
+    workspaceId,
+    role: 'owner',
+    licenseCode: code,
+    createdAt: existingProfile?.createdAt || serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+
+  await setDoc(doc(db, 'workspaces', workspaceId, 'members', user.uid), {
+    uid: sanitizeFirestoreId(user.uid, 'usr'),
+    displayName: clipNonEmpty(user.displayName || finalCompany, 'مدير النظام', 100),
+    role: 'admin',
+    staffId: sanitizeFirestoreId(s.activeUserId || 'usr_admin', 'usr'),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await initializeWorkspaceSubcollections(workspaceId, user, {
+    ...initialDb,
+    settings: { ...s, companyName: finalCompany, licensedTo: finalCompany },
+  });
+
+  return { workspaceId, license };
+}
+
 export async function renewWorkspaceLicense(
   user: User,
   existingWorkspaceId: string,
@@ -533,10 +644,7 @@ export interface SupportConfig extends PlanPricing {
 }
 
 export const DEFAULT_SUPPORT_CONFIG: SupportConfig = {
-  monthlyPrice: 0,
-  yearlyPrice: 0,
-  lifetimePrice: 0,
-  currency: 'ج.م',
+  ...DEFAULT_PLAN_PRICING,
   whatsappPhone: '01105413112',
   supportHours: 'يومياً من 09:00 صباحاً حتى 06:00 مساءً',
 };

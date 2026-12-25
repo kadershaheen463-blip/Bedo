@@ -32,6 +32,7 @@ import {
   getLicenseStatusLabel,
   getPlanLabel,
 } from '../lib/licensing';
+import { daysUntilExpiry } from '../lib/licenseAdmin';
 import { createSeedDatabase, getRoleLabel, uid } from '../store/erpStore';
 import {
   CompanySettings,
@@ -550,6 +551,12 @@ export function SetupView({
                       : `حتى ${activeLicense.expiresAt}`}
                   </strong>
                 </div>
+                {activeLicense.plan === 'trial' && (
+                  <div>
+                    التجربة المجانية:{' '}
+                    <strong>متبقي {Math.max(0, daysUntilExpiry(activeLicense) ?? 0)} أيام</strong>
+                  </div>
+                )}
                 <div>
                   الأجهزة المستخدمة:{' '}
                   <strong className="font-mono-num">
@@ -894,6 +901,12 @@ export function SupportAndLicenseView({
                       : activeLicense.expiresAt}
                   </strong>
                 </div>
+                {activeLicense.plan === 'trial' && (
+                  <div>
+                    التجربة المجانية:{' '}
+                    <strong>متبقي {Math.max(0, daysUntilExpiry(activeLicense) ?? 0)} أيام</strong>
+                  </div>
+                )}
                 <div>
                   كود الترخيص: <strong className="font-mono-num">{activeLicense.code}</strong>
                 </div>

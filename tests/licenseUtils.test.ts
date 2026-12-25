@@ -25,6 +25,7 @@ test('generateLicenseCode uses unambiguous grouped characters', () => {
 });
 
 test('computeExpiryDate extends a future base date by plan length', () => {
+  assert.equal(computeExpiryDate('trial', '2999-01-01'), '2999-01-11');
   assert.equal(computeExpiryDate('monthly', '2999-01-01'), '2999-01-31');
   assert.equal(computeExpiryDate('yearly', '2999-01-01'), '3000-01-01');
   assert.equal(computeExpiryDate('lifetime', '2999-01-01'), '');
@@ -39,6 +40,7 @@ test('isLicenseExpired only expires dated non-lifetime licenses', () => {
 });
 
 test('plan and status labels cover every state', () => {
+  assert.equal(getPlanLabel('trial'), 'تجربة مجانية (10 أيام)');
   assert.equal(getPlanLabel('monthly'), 'شهري (30 يوم)');
   assert.equal(getPlanLabel('yearly'), 'سنوي (365 يوم)');
   assert.equal(getPlanLabel('lifetime'), 'مدى الحياة');
