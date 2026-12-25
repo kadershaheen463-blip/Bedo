@@ -5,7 +5,10 @@
   :root {
     --font-sans: 'Cairo', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', monospace;
-    --workspace-bg: #1e2023;
+    --workspace-bg: #0B1F4A;
+    --brand-navy: #1E3A8A;
+    --brand-gold: #A16207;
+    --brand-gold-bright: #C9A227;
     --workspace-pattern: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
   }
 
@@ -34,7 +37,7 @@
 }
 
 .workspace-textured-dark {
-  background-color: #1c1e21;
+  background-color: #0B1F4A;
   background-image:
     linear-gradient(45deg, rgba(255, 255, 255, 0.015) 25%, transparent 25%),
     linear-gradient(-45deg, rgba(255, 255, 255, 0.015) 25%, transparent 25%),
@@ -45,13 +48,13 @@
 }
 
 .workspace-textured-slate {
-  background-color: #111827;
+  background-color: #0F2456;
   background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
   background-size: 18px 18px;
 }
 
 .workspace-textured-emerald {
-  background-color: #10201b;
+  background-color: #0B1F4A;
   background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
   background-size: 18px 18px;
 }
@@ -82,4 +85,14 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+}
+
+/* Navy/gold brand: visible gold focus ring (WCAG focus appearance) */
+:focus-visible {
+  outline: 2px solid var(--brand-gold-bright);
+  outline-offset: 2px;
+}
+::selection {
+  background: var(--brand-gold-bright);
+  color: #0B1F4A;
 }

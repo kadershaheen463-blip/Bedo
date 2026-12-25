@@ -38,7 +38,7 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
         title: 'جرد مخزن ومطابقة الأرصدة',
         subtitle: 'أدخل الكمية الفعلية المعدودة وسيتم تحديث رصيد المخزن تلقائياً بالزيادة أو العجز.',
         actionLabel: 'اعتماد الجرد الفعلي',
-        color: 'bg-[#0B878F]',
+        color: 'bg-[#1E40AF]',
       };
     }
     if (opType === 'transfer') {
@@ -46,14 +46,14 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
         title: 'تحويل بضاعة بين المخازن',
         subtitle: 'اختر المخزن المصدر والمخزن المستلم وحدد الكميات المراد تحويلها.',
         actionLabel: 'تنفيذ التحويل المخزني',
-        color: 'bg-[#0B878F]',
+        color: 'bg-[#1E40AF]',
       };
     }
     return {
       title: 'تسوية مخزن',
       subtitle: 'تعديل رصيد المخزن بالزيادة (+) أو النقصان (-) لمعالجة التالف أو الهدايا.',
       actionLabel: 'حفظ التسوية المخزنية',
-      color: 'bg-[#00A878]',
+      color: 'bg-[#274690]',
     };
   }, [opType]);
 
@@ -117,9 +117,9 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
       <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          {opType === 'stocktake' && <ClipboardCheck className="w-7 h-7 text-[#0B878F]" />}
-          {opType === 'transfer' && <ArrowLeftRight className="w-7 h-7 text-[#0B878F]" />}
-          {opType === 'adjust' && <SlidersVertical className="w-7 h-7 text-[#00A878]" />}
+          {opType === 'stocktake' && <ClipboardCheck className="w-7 h-7 text-[#1E40AF]" />}
+          {opType === 'transfer' && <ArrowLeftRight className="w-7 h-7 text-[#1E40AF]" />}
+          {opType === 'adjust' && <SlidersVertical className="w-7 h-7 text-[#274690]" />}
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">{meta.title}</h2>
             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">{meta.subtitle}</p>

@@ -19,8 +19,8 @@ export default defineConfig(() => {
           short_name: 'شاهين',
           description:
             'نظام متكامل لإدارة المحلات والمخازن والحسابات والفواتير والخزينة والتقسيط.',
-          theme_color: '#17B34B',
-          background_color: '#1c1e21',
+          theme_color: '#1E3A8A',
+          background_color: '#0B1F4A',
           display: 'standalone',
           dir: 'rtl',
           lang: 'ar',

@@ -785,7 +785,7 @@ export default function App() {
         {/* Title & License Info Row */}
         <div className="px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 border-b border-black/10 text-xs">
           <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-800">
-            <span className="inline-flex items-center gap-1.5 text-[#17B34B] font-bold">
+            <span className="inline-flex items-center gap-1.5 text-[#1E3A8A] font-bold">
               <SahlBrandIcon className="w-4 h-4" />
               شاهين لإدارة الأعمال
             </span>
@@ -869,7 +869,7 @@ export default function App() {
                 onClick={() => openTab(item.type, item.title)}
                 className={`whitespace-nowrap shrink-0 px-1.5 py-0.5 transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-[#17B34B] underline underline-offset-4'
+                    ? 'text-[#1E3A8A] underline underline-offset-4'
                     : 'hover:text-slate-950 hover:underline underline-offset-4'
                 }`}
               >
@@ -907,7 +907,7 @@ export default function App() {
         {activeWorkspaceId === DEFAULT_OWNER_WORKSPACE_ID &&
           cloudItemsReady &&
           !db.items.some((it) => it.id.startsWith('itm_polo_')) && (
-          <div className="bg-[#00A8E8] text-white px-4 py-1.5 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-[#A16207] text-white px-4 py-1.5 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
             <span>
               قائمة أصناف بولو إيجيبت وبروج وأوستن (499 صنف سباكة) جاهزة للإضافة للبضاعة ومزامنتها لجميع الأجهزة
             </span>
@@ -1023,7 +1023,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => openTab('doc_sale', 'فاتورة بيع', true)}
-              className="px-3 py-1.5 bg-[#1DB954] text-white font-semibold cursor-pointer"
+              className="px-3 py-1.5 bg-[#1E3A8A] text-white font-semibold cursor-pointer"
             >
               فاتورة بيع
             </button>
@@ -1037,14 +1037,14 @@ export default function App() {
             <button
               type="button"
               onClick={() => openTab('doc_quote', 'عرض أسعار', true)}
-              className="px-3 py-1.5 bg-[#0F9D76] text-white font-semibold cursor-pointer"
+              className="px-3 py-1.5 bg-[#A16207] text-white font-semibold cursor-pointer"
             >
               عرض أسعار
             </button>
             <button
               type="button"
               onClick={() => openTab('voucher_receipt', 'سند قبض', true)}
-              className="px-3 py-1.5 bg-[#19C463] text-white font-semibold cursor-pointer"
+              className="px-3 py-1.5 bg-[#274690] text-white font-semibold cursor-pointer"
             >
               سند قبض
             </button>
@@ -1058,7 +1058,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => openTab('warehouse_stocktake', 'جرد مخزن')}
-              className="px-3 py-1.5 bg-[#0B878F] text-white font-semibold cursor-pointer"
+              className="px-3 py-1.5 bg-[#1E40AF] text-white font-semibold cursor-pointer"
             >
               جرد مخزن
             </button>
@@ -1212,7 +1212,7 @@ export default function App() {
                 title="مظهر فاتح"
                 className={`w-5 h-5 bg-[#f1f3f5] border cursor-pointer ${
                   theme === 'light'
-                    ? 'border-[#17B34B] ring-2 ring-[#17B34B]'
+                    ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1220,9 +1220,9 @@ export default function App() {
                 type="button"
                 onClick={() => setTheme('slate')}
                 title="مظهر أزرق داكن"
-                className={`w-5 h-5 bg-[#111827] border cursor-pointer ${
+                className={`w-5 h-5 bg-[#0F2456] border cursor-pointer ${
                   theme === 'slate'
-                    ? 'border-[#00A8E8] ring-2 ring-[#00A8E8]'
+                    ? 'border-[#A16207] ring-2 ring-[#A16207]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1230,9 +1230,9 @@ export default function App() {
                 type="button"
                 onClick={() => setTheme('emerald')}
                 title="مظهر أخضر داكن"
-                className={`w-5 h-5 bg-[#10201b] border cursor-pointer ${
+                className={`w-5 h-5 bg-[#0B1F4A] border cursor-pointer ${
                   theme === 'emerald'
-                    ? 'border-[#17B34B] ring-2 ring-[#17B34B]'
+                    ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1240,9 +1240,9 @@ export default function App() {
                 type="button"
                 onClick={() => setTheme('charcoal')}
                 title="المظهر الكلاسيكي الداكن"
-                className={`w-5 h-5 bg-[#1c1e21] border cursor-pointer ${
+                className={`w-5 h-5 bg-[#0B1F4A] border cursor-pointer ${
                   theme === 'charcoal'
-                    ? 'border-[#E5C128] ring-2 ring-[#E5C128]'
+                    ? 'border-[#C9A227] ring-2 ring-[#C9A227]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1251,7 +1251,7 @@ export default function App() {
               type="button"
               onClick={() => setActiveTabId(INITIAL_TAB.id)}
               title="العودة للشاشة الرئيسية"
-              className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#17B34B] cursor-pointer"
+              className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#1E3A8A] cursor-pointer"
             >
               <LayoutGrid className="w-4 h-4" />
             </button>

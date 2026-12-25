@@ -261,7 +261,7 @@ export function LicensesAdminView({
       {/* Header + Stats */}
       <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 bg-[#17B34B] text-white flex items-center justify-center">
+          <div className="w-11 h-11 bg-[#1E3A8A] text-white flex items-center justify-center">
             <KeyRound className="w-6 h-6" />
           </div>
           <div>
@@ -278,10 +278,10 @@ export function LicensesAdminView({
             الإجمالي: <strong className="font-mono-num text-base text-slate-900 dark:text-white">{stats.total}</strong>
           </div>
           <div>
-            متاح للبيع: <strong className="font-mono-num text-base text-[#00A8E8]">{stats.unused}</strong>
+            متاح للبيع: <strong className="font-mono-num text-base text-[#A16207]">{stats.unused}</strong>
           </div>
           <div>
-            مفعّل: <strong className="font-mono-num text-base text-[#17B34B]">{stats.active}</strong>
+            مفعّل: <strong className="font-mono-num text-base text-[#1E3A8A]">{stats.active}</strong>
           </div>
           <div>
             موقوف/منتهي: <strong className="font-mono-num text-base text-rose-600 dark:text-rose-400">{stats.inactive}</strong>
@@ -318,7 +318,7 @@ export function LicensesAdminView({
       >
         <div className="md:col-span-4">
           <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1 flex items-center gap-1.5">
-            <MessageCircle className="w-3.5 h-3.5 text-[#17B34B]" />
+            <MessageCircle className="w-3.5 h-3.5 text-[#1E3A8A]" />
             رقم واتساب الدعم والتجديد (يظهر للعملاء)
           </label>
           <input
@@ -346,7 +346,7 @@ export function LicensesAdminView({
           <button
             type="submit"
             disabled={savingSupport}
-            className="w-full py-2 px-4 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="w-full py-2 px-4 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Check className="w-3.5 h-3.5" />
             {savingSupport ? 'جاري الحفظ...' : 'حفظ بيانات الدعم'}
@@ -440,7 +440,7 @@ export function LicensesAdminView({
           <button
             type="submit"
             disabled={creating}
-            className="w-full py-2.5 text-sm font-bold bg-[#17B34B] hover:bg-[#149e42] text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="w-full py-2.5 text-sm font-bold bg-[#1E3A8A] hover:bg-[#162C66] text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
             توليد وحفظ كود التفعيل
@@ -531,10 +531,10 @@ export function LicensesAdminView({
                               type="button"
                               onClick={() => copyText(lic.code, lic.code)}
                               title="نسخ الكود"
-                              className="p-1 text-slate-400 hover:text-[#17B34B] cursor-pointer"
+                              className="p-1 text-slate-400 hover:text-[#1E3A8A] cursor-pointer"
                             >
                               {copiedKey === lic.code ? (
-                                <Check className="w-3.5 h-3.5 text-[#17B34B]" />
+                                <Check className="w-3.5 h-3.5 text-[#1E3A8A]" />
                               ) : (
                                 <Copy className="w-3.5 h-3.5" />
                               )}
@@ -580,10 +580,10 @@ export function LicensesAdminView({
                           <span
                             className={`font-bold ${
                               lic.status === 'unused'
-                                ? 'text-[#00A8E8]'
+                                ? 'text-[#A16207]'
                                 : lic.status === 'suspended' || expired
                                   ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-[#17B34B]'
+                                  : 'text-[#1E3A8A]'
                             }`}
                           >
                             {statusText}
@@ -609,7 +609,7 @@ export function LicensesAdminView({
                                 disabled={isBusy}
                                 onClick={() => void handleExtend(lic, lic.plan === 'monthly' ? 30 : 365)}
                                 title={lic.plan === 'monthly' ? 'تجديد +30 يوم' : 'تجديد +365 يوم'}
-                                className="px-2 py-1 text-[10px] font-bold bg-[#00A8E8]/15 text-[#00A8E8] hover:bg-[#00A8E8]/25 cursor-pointer disabled:opacity-40"
+                                className="px-2 py-1 text-[10px] font-bold bg-[#A16207]/15 text-[#A16207] hover:bg-[#A16207]/25 cursor-pointer disabled:opacity-40"
                               >
                                 +{lic.plan === 'monthly' ? '30ي' : '1س'}
                               </button>
@@ -644,7 +644,7 @@ export function LicensesAdminView({
                                 disabled={isBusy}
                                 onClick={() => setConfirmAction({ kind: 'reset', lic })}
                                 title="فك الربط وإعادة الكود متاحاً للبيع"
-                                className="p-1.5 text-slate-400 hover:text-[#00A8E8] cursor-pointer disabled:opacity-40"
+                                className="p-1.5 text-slate-400 hover:text-[#A16207] cursor-pointer disabled:opacity-40"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                               </button>

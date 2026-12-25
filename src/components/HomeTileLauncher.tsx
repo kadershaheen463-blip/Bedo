@@ -125,7 +125,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
               <button
                 type="button"
                 onClick={() => onOpenTab('installments', 'نظام التقسيط')}
-                className="px-2.5 py-1 bg-[#17B34B] text-white font-semibold cursor-pointer"
+                className="px-2.5 py-1 bg-[#1E3A8A] text-white font-semibold cursor-pointer"
               >
                 تحصيل الأقساط
               </button>
@@ -136,11 +136,11 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
 
       {/* Row 1: Brand Hero + 5 Primary Green Module Tiles */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div className="lg:col-span-5 flex items-stretch gap-4 bg-[#17B34B]/10 dark:bg-white/[0.04] border border-black/10 dark:border-white/10 p-4">
+        <div className="lg:col-span-5 flex items-stretch gap-4 bg-[#1E3A8A]/10 dark:bg-white/[0.04] border border-black/10 dark:border-white/10 p-4">
           <button
             type="button"
             onClick={() => onOpenTab('tour', 'أهلاً بكم')}
-            className="w-28 shrink-0 bg-[#17B34B] hover:bg-[#149e42] text-white flex flex-col items-center justify-center p-3 transition-transform active:scale-[0.98] cursor-pointer"
+            className="w-28 shrink-0 bg-[#1E3A8A] hover:bg-[#162C66] text-white flex flex-col items-center justify-center p-3 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <SahlBrandIcon className="w-12 h-12 mb-1" />
             <span className="text-xl font-bold tracking-tight">شاهين</span>
@@ -166,7 +166,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('inventory', 'البضاعة والأصناف')}
-            className="bg-[#17B34B] hover:bg-[#15a344] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#1E3A8A] hover:bg-[#162C66] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <PackagePlus className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">البضاعة</span>
@@ -175,7 +175,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('accounts', 'الحسابات')}
-            className="bg-[#17B34B] hover:bg-[#15a344] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#1E3A8A] hover:bg-[#162C66] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <Users className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">الحسابات</span>
@@ -184,7 +184,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('treasury', 'الخزينة')}
-            className="bg-[#17B34B] hover:bg-[#15a344] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#1E3A8A] hover:bg-[#162C66] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <Coins className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">الخزينة</span>
@@ -193,7 +193,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('invoices', 'سجل الفواتير')}
-            className="bg-[#17B34B] hover:bg-[#15a344] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#1E3A8A] hover:bg-[#162C66] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <FolderOpen className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">الفواتير</span>
@@ -202,7 +202,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('report_pnl', 'الأرباح والخسائر')}
-            className="col-span-2 sm:col-span-1 bg-[#17B34B] hover:bg-[#15a344] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="col-span-2 sm:col-span-1 bg-[#1E3A8A] hover:bg-[#162C66] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <TrendingUp className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">الأرباح</span>
@@ -220,7 +220,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
             <button
               type="button"
               onClick={() => onOpenTab('tour', 'أهلاً بكم')}
-              className="bg-[#00A8E8] hover:bg-[#0097d1] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+              className="bg-[#A16207] hover:bg-[#854D0E] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
             >
               <Presentation className="w-12 h-12 stroke-[1.6] mt-2" />
               <span className="text-sm font-semibold">أهلاً بكم</span>
@@ -229,7 +229,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
             <button
               type="button"
               onClick={() => onOpenTab('setup', 'إعداد شاهين')}
-              className="bg-[#00A8E8] hover:bg-[#0097d1] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+              className="bg-[#A16207] hover:bg-[#854D0E] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
             >
               <Settings2 className="w-12 h-12 stroke-[1.6] mt-2" />
               <span className="text-sm font-semibold">إعداد شاهين</span>
@@ -238,7 +238,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
             <button
               type="button"
               onClick={() => onOpenTab('inventory', 'إدخال الأصناف')}
-              className="bg-[#00A8E8] hover:bg-[#0097d1] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+              className="bg-[#A16207] hover:bg-[#854D0E] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
             >
               <ListChecks className="w-12 h-12 stroke-[1.6] mt-2" />
               <span className="text-sm font-semibold">إدخال الأصناف</span>
@@ -247,7 +247,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
             <button
               type="button"
               onClick={() => onOpenTab('accounts', 'إدخال الحسابات')}
-              className="bg-[#E5C128] hover:bg-[#d4b220] text-slate-950 h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+              className="bg-[#C9A227] hover:bg-[#A16207] text-slate-950 h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
             >
               <UserPlus className="w-12 h-12 stroke-[1.6] mt-2" />
               <span className="text-sm font-semibold">إدخال الحسابات</span>
@@ -289,7 +289,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('doc_sale', 'فاتورة بيع')}
-            className="lg:col-span-3 bg-[#1DB954] hover:bg-[#19a44a] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="lg:col-span-3 bg-[#1E3A8A] hover:bg-[#1E3A8A] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <ShoppingBag className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">بيع</span>
@@ -316,7 +316,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('warehouse_stocktake', 'جرد مخزن')}
-            className="lg:col-span-4 bg-[#0B878F] hover:bg-[#09757c] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="lg:col-span-4 bg-[#1E40AF] hover:bg-[#1E3A8A] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <ClipboardCheck className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">جرد مخزن</span>
@@ -327,7 +327,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('doc_sale_return', 'مرتجع بيع')}
-            className="bg-[#17B34B] hover:bg-[#149e42] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#1E3A8A] hover:bg-[#162C66] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <RotateCcw className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">مرتجع بيع</span>
@@ -336,7 +336,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('doc_quote', 'عرض أسعار')}
-            className="bg-[#0F9D76] hover:bg-[#0d8a67] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#A16207] hover:bg-[#0d8a67] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <Calculator className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">عرض أسعار</span>
@@ -354,7 +354,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('voucher_receipt', 'سند قبض')}
-            className="bg-[#19C463] hover:bg-[#15ad57] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#274690] hover:bg-[#1E3A8A] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <Coins className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">قبض</span>
@@ -363,7 +363,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('warehouse_transfer', 'تحويل لمخزن')}
-            className="bg-[#0B878F] hover:bg-[#09757c] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#1E40AF] hover:bg-[#1E3A8A] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <ArrowLeftRight className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">تحويل لمخزن</span>
@@ -372,7 +372,7 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
           <button
             type="button"
             onClick={() => onOpenTab('warehouse_adjust', 'تسوية مخزن')}
-            className="bg-[#00A878] hover:bg-[#00946a] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
+            className="bg-[#274690] hover:bg-[#162C66] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <SlidersVertical className="w-12 h-12 stroke-[1.6] mt-2" />
             <span className="text-sm font-semibold">تسوية مخزن</span>

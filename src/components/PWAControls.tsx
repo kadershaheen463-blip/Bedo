@@ -49,7 +49,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
   const buttonClass =
     variant === 'login'
       ? 'px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer'
-      : 'px-2.5 py-1 bg-[#17B34B] hover:bg-[#149e42] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer';
+      : 'px-2.5 py-1 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer';
 
   const label = isInstallable
     ? 'تثبيت البرنامج'
@@ -75,9 +75,9 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
             <div className="flex items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
               <div className="flex items-center gap-2 font-bold text-base">
                 {isIOS ? (
-                  <Smartphone className="w-5 h-5 text-[#17B34B]" />
+                  <Smartphone className="w-5 h-5 text-[#1E3A8A]" />
                 ) : (
-                  <Laptop className="w-5 h-5 text-[#17B34B]" />
+                  <Laptop className="w-5 h-5 text-[#1E3A8A]" />
                 )}
                 <span>تثبيت برنامج شاهين على جهازك</span>
               </div>
@@ -103,7 +103,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
                 )}
                 <ol className="space-y-2.5 text-xs sm:text-sm font-medium">
                   <li className="flex items-start gap-2.5 bg-slate-50 dark:bg-zinc-800 p-2.5 border border-black/10 dark:border-white/10">
-                    <span className="inline-flex items-center justify-center w-6 h-6 bg-[#00A8E8] text-white shrink-0">
+                    <span className="inline-flex items-center justify-center w-6 h-6 bg-[#A16207] text-white shrink-0">
                       <Share className="w-3.5 h-3.5" />
                     </span>
                     <span>
@@ -111,7 +111,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5 bg-slate-50 dark:bg-zinc-800 p-2.5 border border-black/10 dark:border-white/10">
-                    <span className="inline-flex items-center justify-center w-6 h-6 bg-[#17B34B] text-white shrink-0">
+                    <span className="inline-flex items-center justify-center w-6 h-6 bg-[#1E3A8A] text-white shrink-0">
                       <PlusSquare className="w-3.5 h-3.5" />
                     </span>
                     <span>
@@ -138,7 +138,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
 
                 <div className="bg-slate-50 dark:bg-zinc-800/80 border border-black/10 dark:border-white/10 p-3 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
-                    <Laptop className="w-4 h-4 text-[#17B34B]" />
+                    <Laptop className="w-4 h-4 text-[#1E3A8A]" />
                     <span>على اللابتوب والكمبيوتر (Windows / Mac)</span>
                   </div>
                   <ol className="list-decimal list-inside space-y-1 text-xs font-medium">
@@ -156,7 +156,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
 
                 <div className="bg-slate-50 dark:bg-zinc-800/80 border border-black/10 dark:border-white/10 p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
-                    <Smartphone className="w-4 h-4 text-[#17B34B]" />
+                    <Smartphone className="w-4 h-4 text-[#1E3A8A]" />
                     <span>على الموبايل</span>
                   </div>
                   <p className="text-xs font-medium">
@@ -200,7 +200,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="px-4 py-2 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold cursor-pointer"
               >
                 حسناً
               </button>
