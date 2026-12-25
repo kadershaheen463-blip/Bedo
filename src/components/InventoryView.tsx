@@ -20,6 +20,7 @@ import {
 } from '../lib/spreadsheetImport';
 import { exportToCsv, formatMoney, getSearchMatchRank, getTotalItemStock, normalizeSearchText, todayISO, uid } from '../store/erpStore';
 import { ErpDatabase, InventoryItem, WorkspaceTabType } from '../types/erp';
+import { filterInventoryItems, listCategories, totalInventoryCostValue as calcInventoryCostValue } from '../lib/inventory';
 
 interface InventoryViewProps {
   db: ErpDatabase;
@@ -80,42 +81,22 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
   const [minStock, setMinStock] = useState('5');
   const [stocks, setStocks] = useState<Record<string, number>>({});
 
-  const categories = useMemo(() => {
-    const set = new Set(db.items.map((i) => i.category).filter(Boolean));
-    return Array.from(set);
-  }, [db.items]);
+  const categories = useMemo(() => listCategories(db.items), [db.items]);
 
-  const filteredItems = useMemo(() => {
-    const q = normalizeSearchText(search);
-    const base = db.items.filter((item) => {
-      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
-      const qty =
-        warehouseFilter === 'all'
-          ? getTotalItemStock(item)
-          : item.stocks[warehouseFilter] ?? 0;
-      if (onlyLowStock && qty > item.minStock) return false;
-      return true;
-    });
-    if (!q) return base;
-    return base
-      .map((item) => ({
-        item,
-        rank: getSearchMatchRank(q, item.name, [item.sku, item.category]),
-      }))
-      .filter((entry) => entry.rank !== -1)
-      .sort((a, b) => a.rank - b.rank)
-      .map((entry) => entry.item);
-  }, [db.items, search, categoryFilter, warehouseFilter, onlyLowStock]);
+  const filteredItems = useMemo(
+    () =>
+      filterInventoryItems(
+        db.items,
+        { search, categoryFilter, warehouseFilter, onlyLowStock },
+        { totalStock: getTotalItemStock, normalize: normalizeSearchText, rank: getSearchMatchRank },
+      ),
+    [db.items, search, categoryFilter, warehouseFilter, onlyLowStock],
+  );
 
-  const totalInventoryCostValue = useMemo(() => {
-    return db.items.reduce((sum, item) => {
-      const qty =
-        warehouseFilter === 'all'
-          ? getTotalItemStock(item)
-          : item.stocks[warehouseFilter] ?? 0;
-      return sum + qty * item.costPrice;
-    }, 0);
-  }, [db.items, warehouseFilter]);
+  const totalInventoryCostValue = useMemo(
+    () => calcInventoryCostValue(db.items, warehouseFilter, getTotalItemStock),
+    [db.items, warehouseFilter],
+  );
 
   function openNewItem() {
     setEditingItem(null);
