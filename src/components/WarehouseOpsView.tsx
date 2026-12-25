@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, CheckCircle2, ClipboardCheck, Search, SlidersVertical } from 'lucide-react';
 import { getNextDocNumber, todayISO, uid } from '../store/erpStore';
-import { ErpDatabase, WarehouseOpLine, WarehouseOpType, WarehouseOperation } from '../types/erp';
+import { applyWarehouseOpToItems, buildWarehouseOpLines } from '../lib/warehouseOps';
+import { ErpDatabase, WarehouseOpType, WarehouseOperation } from '../types/erp';
 
 interface WarehouseOpsViewProps {
   db: ErpDatabase;
@@ -63,45 +64,7 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
       return;
     }
 
-    const lines: WarehouseOpLine[] = [];
-    db.items.forEach((itm) => {
-      const sysQty = itm.stocks[warehouseId] ?? 0;
-      const val = inputs[itm.id];
-      if (val === undefined) return;
-
-      if (opType === 'stocktake') {
-        if (val !== sysQty) {
-          lines.push({
-            itemId: itm.id,
-            itemName: itm.name,
-            systemQty: sysQty,
-            actualQty: val,
-            diff: val - sysQty,
-          });
-        }
-      } else if (opType === 'transfer') {
-        if (val > 0) {
-          lines.push({
-            itemId: itm.id,
-            itemName: itm.name,
-            systemQty: sysQty,
-            actualQty: val,
-            diff: -val,
-          });
-        }
-      } else {
-        // adjust: val is new qty OR delta? Let's treat val as adjustment delta (+ or -)
-        if (val !== 0) {
-          lines.push({
-            itemId: itm.id,
-            itemName: itm.name,
-            systemQty: sysQty,
-            actualQty: sysQty + val,
-            diff: val,
-          });
-        }
-      }
-    });
+    const lines = buildWarehouseOpLines(db.items, warehouseId, opType, inputs);
 
     if (lines.length === 0) {
       setFeedback('لم يتم تعديل أي كميات لتنفيذ العملية.');
@@ -133,32 +96,7 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
         createdAt: todayISO(),
       };
 
-      const nextItems = prev.items.map((itm) => {
-        const line = lines.find((l) => l.itemId === itm.id);
-        if (!line) return itm;
-        const curr = itm.stocks[warehouseId] ?? 0;
-        if (opType === 'stocktake') {
-          return {
-            ...itm,
-            stocks: { ...itm.stocks, [warehouseId]: line.actualQty },
-          };
-        }
-        if (opType === 'transfer') {
-          const targetCurr = itm.stocks[targetWarehouseId] ?? 0;
-          return {
-            ...itm,
-            stocks: {
-              ...itm.stocks,
-              [warehouseId]: curr - line.actualQty,
-              [targetWarehouseId]: targetCurr + line.actualQty,
-            },
-          };
-        }
-        return {
-          ...itm,
-          stocks: { ...itm.stocks, [warehouseId]: curr + line.diff },
-        };
-      });
+      const nextItems = applyWarehouseOpToItems(prev.items, lines, opType, warehouseId, targetWarehouseId);
 
       return {
         ...prev,
