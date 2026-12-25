@@ -3,6 +3,8 @@ import { Banknote, CheckCircle2, Edit3, FileText, Package, Plus, Printer, Receip
 import { formatMoney, getNextDocNumber, getSearchMatchRank, normalizeSearchText, todayISO, uid } from '../store/erpStore';
 import { Account, AccountType, ErpDatabase, TreasuryVoucher, WorkspaceTabType } from '../types/erp';
 import { calcAccountStatement, calcAccountTotals } from '../lib/accounts';
+import { remainingAsDiscount, round2 } from '../lib/settlement';
+import { VoucherEditModal } from './VoucherEditModal';
 
 interface AccountsViewProps {
   db: ErpDatabase;
@@ -20,6 +22,10 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
   const [deleteErrorMsg, setDeleteErrorMsg] = useState('');
   const [settleAccount, setSettleAccount] = useState<Account | null>(null);
   const [settleAmount, setSettleAmount] = useState('');
+  const [settleDiscount, setSettleDiscount] = useState('0');
+  const [editVoucher, setEditVoucher] = useState<TreasuryVoucher | null>(null);
+  const [refundAccount, setRefundAccount] = useState<Account | null>(null);
+  const [refundAmount, setRefundAmount] = useState('');
   const [settleDate, setSettleDate] = useState(() => todayISO());
   const [settleTreasuryId, setSettleTreasuryId] = useState(
     () => db.treasuryAccounts[0]?.id || ''
@@ -174,6 +180,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     if (acc.balance <= 0.009) return;
     setSettleAccount(acc);
     setSettleAmount(String(Math.round(acc.balance * 100) / 100));
+    setSettleDiscount('0');
     setSettleDate(todayISO());
     setSettleTreasuryId(db.treasuryAccounts[0]?.id || '');
     setSettleNotes(acc.type === 'customer' ? 'سداد حساب' : 'سداد مستحقات للمورد');
@@ -183,7 +190,8 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     e.preventDefault();
     if (!settleAccount) return;
     const amt = Math.round((Number(settleAmount) || 0) * 100) / 100;
-    if (amt <= 0) return;
+    const disc = Math.max(0, round2(Number(settleDiscount) || 0));
+    if (amt < 0 || amt + disc <= 0) return;
 
     const target = settleAccount;
     const isCustomer = target.type === 'customer';
@@ -199,6 +207,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
         type: voucherType,
         date: settleDate || todayISO(),
         amount: amt,
+        settlementDiscount: disc,
         treasuryAccountId: trsAcc?.id,
         treasuryAccountName: trsAcc?.name,
         accountId: target.id,
@@ -212,7 +221,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
         vouchers: [newVoucher, ...prev.vouchers],
         accounts: prev.accounts.map((a) =>
           a.id === target.id
-            ? { ...a, balance: Math.round((a.balance - amt) * 100) / 100 }
+            ? { ...a, balance: Math.round((a.balance - amt - disc) * 100) / 100 }
             : a
         ),
       };
@@ -221,10 +230,45 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     setSettleAccount(null);
     setSettleFeedback(
       isCustomer
-        ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} من "${target.name}" وإضافته للخزينة بنجاح.`
-        : `تم سداد ${formatMoney(amt, db.settings.currency)} للمورد "${target.name}" وخصمه من الخزينة بنجاح.`
+        ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} من "${target.name}"${disc > 0 ? ` وخصم مسموح به ${formatMoney(disc, db.settings.currency)}` : ''} بنجاح.`
+        : `تم سداد ${formatMoney(amt, db.settings.currency)} للمورد "${target.name}"${disc > 0 ? ` وخصم مكتسب ${formatMoney(disc, db.settings.currency)}` : ''} بنجاح.`
     );
     setTimeout(() => setSettleFeedback(''), 4000);
+  }
+
+  function handleConfirmRefund(e: React.FormEvent) {
+    e.preventDefault();
+    if (!refundAccount) return;
+    const amt = round2(Number(refundAmount) || 0);
+    if (amt <= 0) return;
+    const target = refundAccount;
+    const isCustomer = target.type === 'customer';
+    const trsAcc = db.treasuryAccounts[0];
+    onUpdateDb((prev) => {
+      const vch: TreasuryVoucher = {
+        id: uid('vch'),
+        number: getNextDocNumber(prev, isCustomer ? 'E' : 'R', 'voucher'),
+        type: isCustomer ? 'payment' : 'receipt',
+        date: todayISO(),
+        amount: amt,
+        treasuryAccountId: trsAcc?.id,
+        treasuryAccountName: trsAcc?.name,
+        accountId: target.id,
+        accountName: target.name,
+        category: isCustomer ? 'رد مبلغ لعميل' : 'استرداد من مورد',
+        notes: isCustomer ? `رد مبلغ للعميل ${target.name}` : `استرداد مبلغ من المورد ${target.name}`,
+        createdAt: todayISO(),
+      };
+      return {
+        ...prev,
+        vouchers: [vch, ...prev.vouchers],
+        accounts: prev.accounts.map((a) =>
+          a.id === target.id ? { ...a, balance: round2(a.balance + amt) } : a
+        ),
+      };
+    });
+    setRefundAccount(null);
+    setRefundAmount('');
   }
 
   function handleQuickPrintStatement(acc: Account, mode: 'a4' | 'thermal' = 'a4') {
@@ -818,6 +862,9 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                 <Package className="w-3.5 h-3.5" />
                 {showItemDetails ? 'إخفاء الأصناف والأسعار' : 'إظهار الأصناف والأسعار'}
               </button>
+              <button type="button" onClick={() => { setRefundAccount(statementAccount); setRefundAmount(''); }} className="px-3 py-1.5 text-xs font-bold bg-amber-600 text-white cursor-pointer">
+                {statementAccount.type === 'customer' ? 'رد مبلغ للعميل' : 'استرداد من المورد'}
+              </button>
               <div className="mr-auto text-xs text-slate-600 dark:text-zinc-300 font-mono-num">
                 عدد الحركات: <strong>{statementData.rows.length}</strong>
               </div>
@@ -877,6 +924,9 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                                 <span className="text-[11px] font-normal text-slate-500 dark:text-zinc-400 print:text-gray-700">
                                   {' '}· {row.warehouseName}
                                 </span>
+                              )}
+                              {row.voucherId && (
+                                <button type="button" onClick={() => { const v = db.vouchers.find((x) => x.id === row.voucherId); if (v) setEditVoucher(v); }} className="no-print mr-2 px-2 py-0.5 text-[11px] font-bold border border-[#1E3A8A] text-[#1E3A8A] dark:text-amber-400 cursor-pointer">تعديل / إرجاع</button>
                               )}
                             </td>
                             <td className="py-2 px-3 font-mono-num text-left text-amber-700 dark:text-amber-400 print:text-black">
@@ -1134,14 +1184,24 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                 </div>
                 <input
                   type="number"
-                  min="0.01"
+                  min="0"
                   step="0.01"
                   value={settleAmount}
                   onChange={(e) => setSettleAmount(e.target.value)}
                   className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
-                  required
                   autoFocus
                 />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
+                    {settleAccount.type === 'customer' ? 'خصم مسموح به للعميل' : 'خصم مكتسب من المورد'}
+                  </label>
+                  <button type="button" onClick={() => setSettleDiscount(String(remainingAsDiscount(settleAccount.balance, Number(settleAmount) || 0)))} className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer">الباقي خصم</button>
+                </div>
+                <input type="number" min="0" step="0.01" value={settleDiscount} onChange={(e) => setSettleDiscount(e.target.value)} className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white" />
+                <p className="text-[11px] text-slate-500 mt-1">الخصم يُخصم من رصيد الحساب، ويدخل/يخرج من الخزينة النقدي فقط.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1206,6 +1266,26 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
               >
                 {settleAccount.type === 'customer' ? 'تأكيد التحصيل' : 'تأكيد السداد'}
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editVoucher && (
+        <VoucherEditModal db={db} voucher={editVoucher} onUpdateDb={onUpdateDb} onClose={() => setEditVoucher(null)} />
+      )}
+
+      {refundAccount && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print" role="dialog" aria-modal="true">
+          <form onSubmit={handleConfirmRefund} className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">{refundAccount.type === 'customer' ? 'رد مبلغ للعميل' : 'استرداد من المورد'} — {refundAccount.name}</h3>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">المبلغ</label>
+              <input type="number" min="0.01" step="0.01" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} required autoFocus className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRefundAccount(null)} className="px-4 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 cursor-pointer">إلغاء</button>
+              <button type="submit" className="px-5 py-2 text-xs font-bold bg-amber-600 text-white cursor-pointer">تأكيد</button>
             </div>
           </form>
         </div>

@@ -24,6 +24,8 @@ import {
 import { ErpDatabase, TreasuryAccount, TreasuryVoucher, VoucherType } from '../types/erp';
 import { SearchableAccountSelect } from './SearchableAccountSelect';
 import { calcVoucherTotals, filterVouchers } from '../lib/treasury';
+import { deleteVoucherFromDb, remainingAsDiscount, round2, voucherDiscount } from '../lib/settlement';
+import { VoucherEditModal } from './VoucherEditModal';
 
 interface TreasuryViewProps {
   db: ErpDatabase;
@@ -39,6 +41,8 @@ export function TreasuryView({
   const [voucherType, setVoucherType] = useState<VoucherType>(initialVoucherType);
   const [date, setDate] = useState(todayISO());
   const [amount, setAmount] = useState('');
+  const [discount, setDiscount] = useState('0');
+  const [editVoucher, setEditVoucher] = useState<TreasuryVoucher | null>(null);
   const [treasuryAccountId, setTreasuryAccountId] = useState(
     db.treasuryAccounts[0]?.id || 'trs_cash'
   );
@@ -89,8 +93,9 @@ export function TreasuryView({
 
   function handleCreateVoucher(e: React.FormEvent) {
     e.preventDefault();
-    const amt = Number(amount);
-    if (!amt || amt <= 0) return;
+    const amt = Math.max(0, round2(Number(amount) || 0));
+    const disc = accountId ? Math.max(0, round2(Number(discount) || 0)) : 0;
+    if (amt + disc <= 0) return;
 
     const linkedAccount = db.accounts.find((a) => a.id === accountId);
     const trsAcc =
@@ -108,6 +113,7 @@ export function TreasuryView({
         type: voucherType,
         date,
         amount: amt,
+        settlementDiscount: disc,
         treasuryAccountId: trsAcc?.id,
         treasuryAccountName: trsAcc?.name,
         accountId: linkedAccount?.id,
@@ -123,12 +129,12 @@ export function TreasuryView({
             if (voucherType === 'receipt') {
               return {
                 ...acc,
-                balance: acc.type === 'customer' ? acc.balance - amt : acc.balance + amt,
+                balance: round2(acc.type === 'customer' ? acc.balance - amt - disc : acc.balance + amt + disc),
               };
             }
             return {
               ...acc,
-              balance: acc.type === 'supplier' ? acc.balance - amt : acc.balance + amt,
+              balance: round2(acc.type === 'supplier' ? acc.balance - amt - disc : acc.balance + amt + disc),
             };
           })
         : prev.accounts;
@@ -141,6 +147,7 @@ export function TreasuryView({
     });
 
     setAmount('');
+    setDiscount('0');
     setNotes('');
     setFeedback(
       voucherType === 'receipt'
@@ -151,28 +158,7 @@ export function TreasuryView({
   }
 
   function handleDeleteVoucher(v: TreasuryVoucher) {
-    onUpdateDb((prev) => {
-      const nextAccounts = v.accountId
-        ? prev.accounts.map((acc) => {
-            if (acc.id !== v.accountId) return acc;
-            if (v.type === 'receipt') {
-              return {
-                ...acc,
-                balance: acc.type === 'customer' ? acc.balance + v.amount : acc.balance - v.amount,
-              };
-            }
-            return {
-              ...acc,
-              balance: acc.type === 'supplier' ? acc.balance + v.amount : acc.balance - v.amount,
-            };
-          })
-        : prev.accounts;
-      return {
-        ...prev,
-        vouchers: prev.vouchers.filter((item) => item.id !== v.id),
-        accounts: nextAccounts,
-      };
-    });
+    onUpdateDb((prev) => deleteVoucherFromDb(prev, v.id));
     setConfirmDeleteVoucher(null);
   }
 
@@ -394,6 +380,17 @@ export function TreasuryView({
                 currency={db.settings.currency}
               />
             </div>
+
+            {accountId && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">خصم مسموح به/مكتسب</label>
+                  <button type="button" onClick={() => { const acc = db.accounts.find((a) => a.id === accountId); if (acc) setDiscount(String(remainingAsDiscount(Math.max(0, acc.balance), Number(amount) || 0))); }} className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer">الباقي خصم</button>
+                </div>
+                <input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white" />
+                <p className="text-[11px] text-slate-500 mt-1">الخصم من رصيد الحساب فقط، والنقدي وحده يتحرك في الخزينة.</p>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
@@ -642,9 +639,13 @@ export function TreasuryView({
                       >
                         {v.type === 'receipt' ? '+' : '-'}
                         {formatMoney(v.amount, db.settings.currency)}
+                        {voucherDiscount(v) > 0 && (
+                          <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">خصم {formatMoney(voucherDiscount(v), db.settings.currency)}</div>
+                        )}
                       </td>
                       <td className="py-2.5 px-4 text-center">
                         <div className="inline-flex items-center gap-1">
+                          <button type="button" onClick={() => setEditVoucher(v)} title="تعديل / إرجاع" className="px-2 py-1 text-[11px] font-bold border border-[#1E3A8A] text-[#1E3A8A] dark:text-amber-400 cursor-pointer whitespace-nowrap">تعديل / إرجاع</button>
                           <button
                             type="button"
                             onClick={() => handlePrintVoucher(v)}
@@ -873,7 +874,7 @@ export function TreasuryView({
             <div className="flex justify-between border-b border-dotted border-gray-400 pb-1.5">
               <span>المبلغ:</span>
               <strong className="font-mono-num text-lg">
-                {formatMoney(printVoucher.amount, db.settings.currency)}
+                {formatMoney(printVoucher.amount, db.settings.currency)}{voucherDiscount(printVoucher) > 0 ? ` + خصم ${formatMoney(voucherDiscount(printVoucher), db.settings.currency)} (لا يدخل الخزينة)` : ''}
               </strong>
             </div>
             <div className="flex justify-between border-b border-dotted border-gray-400 pb-1.5">
@@ -905,6 +906,10 @@ export function TreasuryView({
             {db.settings.invoiceFooter}
           </p>
         </div>
+      )}
+
+      {editVoucher && (
+        <VoucherEditModal db={db} voucher={editVoucher} onUpdateDb={onUpdateDb} onClose={() => setEditVoucher(null)} />
       )}
     </div>
   );

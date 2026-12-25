@@ -33,6 +33,7 @@ import {
   uid,
 } from '../store/erpStore';
 import { SearchableAccountSelect } from './SearchableAccountSelect';
+import { linkedTotals, remainingAsDiscount, round2, voucherDiscount } from '../lib/settlement';
 import {
   ErpDatabase,
   InstallmentEntry,
@@ -85,6 +86,9 @@ export function DocumentEditorView({
     editingInvoice ? String(editingInvoice.paidAmount) : ''
   );
   const [paidTouched, setPaidTouched] = useState(Boolean(editingInvoice));
+  const [settlementDiscount, setSettlementDiscount] = useState<string>(
+    editingInvoice ? String(editingInvoice.settlementDiscountTotal ?? 0) : '0'
+  );
   const [createInstallment, setCreateInstallment] = useState(false);
   const [installmentMonths, setInstallmentMonths] = useState(6);
   const [notes, setNotes] = useState(editingInvoice?.notes || '');
@@ -298,13 +302,14 @@ export function DocumentEditorView({
         : paidTouched
           ? Math.max(0, Number(paidAmount) || 0)
           : netTotal;
-    const remaining = Math.max(0, netTotal - paid);
+    const settleDisc = docType === 'quote' ? 0 : Math.max(0, Number(settlementDiscount) || 0);
+    const remaining = round2(netTotal - paid - settleDisc);
     const discountPct =
       subtotal > 0 && discountTotal > 0
         ? Math.round((discountTotal / subtotal) * 10000) / 100
         : 0;
-    return { subtotal, discountTotal, discountPct, taxAmount, netTotal, paid, remaining };
-  }, [lines, taxRate, paidAmount, paidTouched, docType]);
+    return { subtotal, discountTotal, discountPct, taxAmount, netTotal, paid, settlementDiscount: settleDisc, remaining };
+  }, [lines, taxRate, paidAmount, paidTouched, settlementDiscount, docType]);
 
 
   function addItemLine(itemId: string) {
@@ -664,6 +669,7 @@ export function DocumentEditorView({
       taxAmount: totals.taxAmount,
       netTotal: totals.netTotal,
       paidAmount: totals.paid,
+      settlementDiscountTotal: totals.settlementDiscount,
       remainingAmount: totals.remaining,
       notes: notes.trim(),
       createdAt: editingInvoice?.createdAt || todayISO(),
@@ -723,6 +729,7 @@ export function DocumentEditorView({
         taxAmount: totals.taxAmount,
         netTotal: totals.netTotal,
         paidAmount: totals.paid,
+        settlementDiscountTotal: totals.settlementDiscount,
         remainingAmount: totals.remaining,
         notes: notes.trim(),
         createdAt: original ? original.createdAt : todayISO(),
@@ -743,7 +750,6 @@ export function DocumentEditorView({
       let workingItems = prev.items;
       let workingAccounts = prev.accounts;
       let workingVouchers = prev.vouchers;
-      let reusedVoucherNumber: string | null = null;
 
       if (original && original.docType !== 'quote') {
         const revMult =
@@ -762,23 +768,66 @@ export function DocumentEditorView({
           };
         });
 
-        workingAccounts = workingAccounts.map((acc) => {
-          if (acc.id !== original.accountId) return acc;
-          if (original.docType === 'sale' || original.docType === 'purchase') {
-            return { ...acc, balance: acc.balance - original.remainingAmount };
-          }
-          return { ...acc, balance: acc.balance + original.remainingAmount };
-        });
-
-        const keptVouchers: TreasuryVoucher[] = [];
-        for (const v of workingVouchers) {
-          if (isVoucherLinkedToInvoice(v, original)) {
-            if (!reusedVoucherNumber) reusedVoucherNumber = v.number;
-          } else {
-            keptVouchers.push(v);
+        // الحفاظ على سندات الدفع المنفصلة وخصم التحصيل: لا تُحذف ولا تُدمج.
+        // الفرق بين المدفوع/الخصم المطلوب ومجموع السندات يُسوّى بسند تسوية
+        // إضافي عند الزيادة أو بتقليل أحدث السندات عند النقصان.
+        const linked = linkedTotals(prev, original);
+        let cashDelta = round2(totals.paid - linked.cash);
+        let discDelta = round2(totals.settlementDiscount - linked.discount);
+        workingVouchers = workingVouchers.map((v) => ({ ...v }));
+        const linkedIds = new Set(
+          workingVouchers.filter((v) => isVoucherLinkedToInvoice(v, original)).map((v) => v.id)
+        );
+        if (cashDelta < 0 || discDelta < 0) {
+          for (const v of workingVouchers) {
+            if (!linkedIds.has(v.id)) continue;
+            if (cashDelta < 0) {
+              const cut = Math.min(v.amount, -cashDelta);
+              v.amount = round2(v.amount - cut);
+              cashDelta = round2(cashDelta + cut);
+            }
+            if (discDelta < 0) {
+              const cut = Math.min(voucherDiscount(v), -discDelta);
+              v.settlementDiscount = round2(voucherDiscount(v) - cut);
+              discDelta = round2(discDelta + cut);
+            }
+            if (cashDelta >= 0 && discDelta >= 0) break;
           }
         }
-        workingVouchers = keptVouchers;
+        if (cashDelta > 0 || discDelta > 0) {
+          const isIncoming = docType === 'sale' || docType === 'purchase_return';
+          workingVouchers.unshift({
+            id: uid('vch'),
+            number: getNextDocNumber(prev, isIncoming ? 'R' : 'E', 'voucher'),
+            type: isIncoming ? 'receipt' : 'payment',
+            date,
+            amount: Math.max(0, cashDelta),
+            settlementDiscount: Math.max(0, discDelta),
+            treasuryAccountId: trsAcc?.id,
+            treasuryAccountName: trsAcc?.name,
+            accountId: account.id,
+            accountName: account.name,
+            linkedInvoiceId: docId,
+            category: meta.title,
+            notes: `تسوية تعديل مستند رقم ${docNumber}`,
+            createdAt: todayISO(),
+          });
+        }
+        // تحديث اسم الحساب على السندات المرتبطة عند تغيير الحساب
+        workingVouchers = workingVouchers.map((v) =>
+          linkedIds.has(v.id) ? { ...v, accountId: account.id, accountName: account.name } : v
+        );
+
+        const oldRemainingSigned = round2(
+          original.netTotal - original.paidAmount - (original.settlementDiscountTotal ?? 0)
+        );
+        const sign = original.docType === 'sale' || original.docType === 'purchase' ? 1 : -1;
+        workingAccounts = workingAccounts.map((acc) => {
+          let balance = acc.balance;
+          if (acc.id === original.accountId) balance = round2(balance - sign * oldRemainingSigned);
+          if (acc.id === account.id) balance = round2(balance + sign * totals.remaining);
+          return balance === acc.balance ? acc : { ...acc, balance };
+        });
       }
 
       const stockMultiplier =
@@ -804,23 +853,26 @@ export function DocumentEditorView({
         };
       });
 
-      const nextAccounts = workingAccounts.map((acc) => {
-        if (acc.id !== account.id) return acc;
-        if (docType === 'sale' || docType === 'purchase') {
-          return { ...acc, balance: acc.balance + totals.remaining };
-        }
-        return { ...acc, balance: acc.balance - totals.remaining };
-      });
+      const nextAccounts = original
+        ? workingAccounts
+        : workingAccounts.map((acc) => {
+            if (acc.id !== account.id) return acc;
+            if (docType === 'sale' || docType === 'purchase') {
+              return { ...acc, balance: round2(acc.balance + totals.remaining) };
+            }
+            return { ...acc, balance: round2(acc.balance - totals.remaining) };
+          });
 
       const nextVouchers = [...workingVouchers];
-      if (totals.paid > 0) {
+      if (!original && (totals.paid > 0 || totals.settlementDiscount > 0)) {
         const isIncoming = docType === 'sale' || docType === 'purchase_return';
-        const vch: TreasuryVoucher = {
+        nextVouchers.unshift({
           id: uid('vch'),
-          number: reusedVoucherNumber || getNextDocNumber(prev, isIncoming ? 'R' : 'E', 'voucher'),
+          number: getNextDocNumber(prev, isIncoming ? 'R' : 'E', 'voucher'),
           type: isIncoming ? 'receipt' : 'payment',
           date,
           amount: totals.paid,
+          settlementDiscount: totals.settlementDiscount,
           treasuryAccountId: trsAcc?.id,
           treasuryAccountName: trsAcc?.name,
           accountId: account.id,
@@ -829,8 +881,7 @@ export function DocumentEditorView({
           category: meta.title,
           notes: `دفعة مستند رقم ${docNumber}`,
           createdAt: todayISO(),
-        };
-        nextVouchers.unshift(vch);
+        });
       }
 
       let nextPlans = prev.installmentPlans;
@@ -1509,6 +1560,12 @@ export function DocumentEditorView({
                 }}
                 className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
               />
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">خصم مسموح به/مكتسب عند التحصيل</label>
+                <button type="button" onClick={() => setSettlementDiscount(String(remainingAsDiscount(totals.netTotal, totals.paid)))} className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer">الباقي خصم</button>
+              </div>
+              <input type="number" min="0" step="0.01" value={settlementDiscount} onChange={(e) => setSettlementDiscount(e.target.value)} className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white" />
+              {editingInvoice && <p className="text-[11px] text-slate-500">سندات الدفع المنفصلة وخصم التحصيل محفوظة عند التعديل، والفرق فقط يُسوّى.</p>}
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500 dark:text-zinc-400">المتبقي (على الحساب)</span>
                 <span className="font-mono-num font-bold text-amber-700 dark:text-amber-400">
@@ -1703,7 +1760,7 @@ export function DocumentEditorView({
                   {docType !== 'quote' && (
                     <div className="text-xs space-x-3 space-x-reverse">
                       <span>
-                        المدفوع: {formatMoney(activePrintDoc.paidAmount, db.settings.currency)}
+                        المدفوع: {formatMoney(activePrintDoc.paidAmount, db.settings.currency)}{(activePrintDoc.settlementDiscountTotal ?? 0) > 0 ? ` + خصم تحصيل ${formatMoney(activePrintDoc.settlementDiscountTotal ?? 0, db.settings.currency)}` : ''}
                       </span>
                       <span>
                         المتبقي: {formatMoney(activePrintDoc.remainingAmount, db.settings.currency)}
