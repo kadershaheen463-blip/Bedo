@@ -1,5 +1,3 @@
-import * as XLSX from 'xlsx';
-
 export function normalizeDigits(str: string): string {
   return str
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -107,6 +105,10 @@ export async function readSpreadsheetRows(file: File): Promise<string[][]> {
   const isOleXls = bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
 
   if (ext === 'xlsx' || ext === 'xls' || ext === 'xlsm' || ext === 'ods' || isZipXlsx || isOleXls) {
+    // Load the heavy Excel parser only when a binary spreadsheet is actually
+    // imported, so invoice/inventory screens stay light for everyday use and
+    // CSV/TSV imports never download it at all.
+    const XLSX = await import('xlsx');
     const workbook = XLSX.read(buf, { type: 'array' });
     const firstSheetName = workbook.SheetNames[0];
     if (!firstSheetName) return [];
@@ -377,12 +379,13 @@ export function parsePriceLineRows(rows: string[][]): ParsedPriceLineRow[] {
   return out;
 }
 
-export function exportWorkbookXlsx(
+export async function exportWorkbookXlsx(
   filename: string,
   sheetName: string,
   headers: string[],
   rows: (string | number)[][]
-): void {
+): Promise<void> {
+  const XLSX = await import('xlsx');
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
