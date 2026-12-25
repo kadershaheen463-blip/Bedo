@@ -315,7 +315,7 @@ export function InvoicesListView({
           <button
             type="button"
             onClick={() => onOpenTab('doc_sale', 'فاتورة بيع')}
-            className="px-3.5 py-2 text-xs font-semibold bg-[#1DB954] hover:bg-[#19a44a] text-white whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#1E3A8A] text-white whitespace-nowrap cursor-pointer"
           >
             + فاتورة بيع
           </button>
@@ -329,7 +329,7 @@ export function InvoicesListView({
           <button
             type="button"
             onClick={() => onOpenTab('doc_quote', 'عرض أسعار')}
-            className="px-3.5 py-2 text-xs font-semibold bg-[#0F9D76] hover:bg-[#0d8a67] text-white whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-2 text-xs font-semibold bg-[#A16207] hover:bg-[#0d8a67] text-white whitespace-nowrap cursor-pointer"
           >
             + عرض أسعار
           </button>
@@ -469,7 +469,7 @@ export function InvoicesListView({
       {payFeedback && (
         <div className="flex items-center justify-between gap-3 bg-emerald-500/15 border border-emerald-500/35 px-4 py-2.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 no-print">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#17B34B]" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#1E3A8A]" />
             <span>{payFeedback}</span>
           </div>
           <button
@@ -544,7 +544,7 @@ export function InvoicesListView({
                               onClick={() => openPayDoc(inv)}
                               className={`px-2.5 py-1 text-xs font-bold text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                                 inv.docType === 'sale'
-                                  ? 'bg-[#17B34B] hover:bg-[#149e42]'
+                                  ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
                                   : 'bg-[#D93B2B] hover:bg-[#c23123]'
                               }`}
                             >
@@ -568,7 +568,7 @@ export function InvoicesListView({
                             type="button"
                             onClick={() => onEditInvoice(inv)}
                             title="تعديل المستند"
-                            className="p-1.5 text-slate-500 hover:text-[#00A8E8] cursor-pointer"
+                            className="p-1.5 text-slate-500 hover:text-[#A16207] cursor-pointer"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
@@ -577,7 +577,7 @@ export function InvoicesListView({
                           <button
                             type="button"
                             onClick={() => convertQuoteToSale(inv)}
-                            className="px-2.5 py-1 text-xs font-semibold bg-[#1DB954] text-white inline-flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1 cursor-pointer"
                           >
                             <ArrowRightLeft className="w-3.5 h-3.5" />
                             تحويل لبيع
@@ -617,7 +617,7 @@ export function InvoicesListView({
                 <button
                   type="button"
                   onClick={() => triggerPrint('a4')}
-                  className="px-2.5 py-1.5 text-xs font-semibold bg-[#17B34B] text-white inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   A4
@@ -717,7 +717,7 @@ export function InvoicesListView({
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-black/10 dark:border-white/10 font-bold">
                       <span>
                         الصافي:{' '}
-                        <span className="font-mono-num text-[#17B34B]">
+                        <span className="font-mono-num text-[#1E3A8A]">
                           {formatMoney(previewDoc.netTotal, db.settings.currency)}
                         </span>
                       </span>
@@ -816,7 +816,7 @@ export function InvoicesListView({
             <div className="flex items-start justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Banknote className={`w-5 h-5 ${payDoc.docType === 'sale' ? 'text-[#17B34B]' : 'text-[#D93B2B]'}`} />
+                  <Banknote className={`w-5 h-5 ${payDoc.docType === 'sale' ? 'text-[#1E3A8A]' : 'text-[#D93B2B]'}`} />
                   {payDoc.docType === 'sale' ? 'تحصيل متبقي فاتورة بيع' : 'سداد متبقي فاتورة شراء'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 font-mono-num">
@@ -850,7 +850,7 @@ export function InvoicesListView({
                     onClick={() =>
                       setPayAmount(String(Math.round(payDoc.remainingAmount * 100) / 100))
                     }
-                    className="text-[11px] font-bold text-[#00A8E8] hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer"
                   >
                     سداد كامل المتبقي
                   </button>
@@ -924,7 +924,7 @@ export function InvoicesListView({
                 type="submit"
                 className={`px-5 py-2 text-xs font-bold text-white cursor-pointer ${
                   payDoc.docType === 'sale'
-                    ? 'bg-[#17B34B] hover:bg-[#149e42]'
+                    ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
                     : 'bg-[#D93B2B] hover:bg-[#c23123]'
                 }`}
               >

@@ -7,36 +7,14 @@ export function SahlBrandIcon({ className = 'w-14 h-14' }: { className?: string 
       className={className}
       aria-hidden="true"
     >
-      {/* Cart handle & frame */}
+      {/* Shaheen falcon: swept wing and hooked beak, gold accent */}
       <path
-        d="M14 14H24L31 54H62"
-        stroke="currentColor"
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Wheels */}
-      <circle cx="35" cy="63" r="4.5" fill="currentColor" />
-      <circle cx="57" cy="63" r="4.5" fill="currentColor" />
-      {/* Calculator basket body */}
-      <rect
-        x="29"
-        y="18"
-        width="36"
-        height="30"
-        rx="3"
+        d="M10 62C22 36 40 17 68 9c-7 9-11 16-11 24l13-5c-8 16-24 28-44 32l11-13c-9 7-18 11-27 15Z"
         fill="currentColor"
-        fillOpacity="0.18"
-        stroke="currentColor"
-        strokeWidth="3.2"
       />
-      {/* Calculator symbols (+, -, x, ÷) */}
-      <path d="M36 27H42M39 24V30" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M51 27H57" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M36.5 36.5L41.5 41.5M41.5 36.5L36.5 41.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M51 39H57" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx="54" cy="35.5" r="1.3" fill="currentColor" />
-      <circle cx="54" cy="42.5" r="1.3" fill="currentColor" />
+      <path d="M18 68c14-3 27-10 37-21-6 12-18 20-37 21Z" fill="#C9A227" />
+      <circle cx="55" cy="24" r="3.2" fill="#C9A227" />
+      <path d="M12 70h24" stroke="#C9A227" strokeWidth="4" strokeLinecap="round" />
     </svg>
   );
 }

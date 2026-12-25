@@ -357,7 +357,7 @@ export function SetupView({
             </div>
             <button
               type="submit"
-              className="px-6 py-2 text-sm font-bold bg-[#00A8E8] hover:bg-[#0097d1] text-white cursor-pointer"
+              className="px-6 py-2 text-sm font-bold bg-[#A16207] hover:bg-[#854D0E] text-white cursor-pointer"
             >
               حفظ الإعدادات
             </button>
@@ -384,7 +384,7 @@ export function SetupView({
                 key={u.id}
                 className={`p-3.5 border flex flex-col justify-between gap-3 ${
                   isActive
-                    ? 'bg-[#17B34B]/10 border-[#17B34B]'
+                    ? 'bg-[#1E3A8A]/10 border-[#1E3A8A]'
                     : 'bg-slate-50 dark:bg-zinc-800 border-black/10 dark:border-white/10'
                 }`}
               >
@@ -417,7 +417,7 @@ export function SetupView({
                     onClick={() => handleSwitchActiveUser(u)}
                     className={`px-3 py-1 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
                       isActive
-                        ? 'bg-[#17B34B] text-white'
+                        ? 'bg-[#1E3A8A] text-white'
                         : 'bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200'
                     }`}
                   >
@@ -469,7 +469,7 @@ export function SetupView({
           />
           <button
             type="submit"
-            className="px-3 py-2 text-xs font-bold bg-[#17B34B] text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+            className="px-3 py-2 text-xs font-bold bg-[#1E3A8A] text-white inline-flex items-center justify-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             إضافة موظف
@@ -482,7 +482,7 @@ export function SetupView({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Cloud className="w-5 h-5 text-[#17B34B]" />
+              <Cloud className="w-5 h-5 text-[#1E3A8A]" />
               المزامنة السحابية والأجهزة المتصلة
             </h3>
             <p className="text-xs text-slate-500 dark:text-zinc-400">
@@ -516,7 +516,7 @@ export function SetupView({
                   setCopiedWsId(true);
                   setTimeout(() => setCopiedWsId(false), 2000);
                 }}
-                className="px-3 py-1.5 bg-[#00A8E8] hover:bg-[#0097d1] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                className="px-3 py-1.5 bg-[#A16207] hover:bg-[#854D0E] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 {copiedWsId ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedWsId ? 'تم النسخ' : 'نسخ'}
@@ -529,7 +529,7 @@ export function SetupView({
 
           <div className="p-3.5 bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 space-y-1.5 text-xs">
             <div className="font-bold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#17B34B]" />
+              <ShieldCheck className="w-4 h-4 text-[#1E3A8A]" />
               حالة ترخيص هذه الشركة
             </div>
             {isSuperAdmin ? (
@@ -579,7 +579,7 @@ export function SetupView({
                 href={upgradeWhatsAppUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white font-bold inline-flex items-center gap-1 shrink-0"
+                className="px-3 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white font-bold inline-flex items-center gap-1 shrink-0"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 طلب ترقية الباقة
@@ -620,7 +620,7 @@ export function SetupView({
                         setDeviceLimitError('');
                         void approveJoinRequest(workspaceId, req, req.requestedRole);
                       }}
-                      className="px-3 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      className="px-3 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <Check className="w-3.5 h-3.5" />
                       قبول ({getRoleLabel(req.requestedRole)})
@@ -638,7 +638,7 @@ export function SetupView({
                         setDeviceLimitError('');
                         void approveJoinRequest(workspaceId, req, 'admin');
                       }}
-                      className="px-2.5 py-1.5 bg-[#00A8E8] text-white font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      className="px-2.5 py-1.5 bg-[#A16207] text-white font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       قبول كمدير
                     </button>
@@ -745,7 +745,7 @@ export function SetupView({
             <button
               type="submit"
               disabled={isAtDeviceLimit && !cloudMembers.some((m) => m.uid === manualMemberUid.trim())}
-              className="px-3 py-2 text-xs font-bold bg-[#00A8E8] text-white inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="px-3 py-2 text-xs font-bold bg-[#A16207] text-white inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Plus className="w-3.5 h-3.5" />
               ربط جهاز يدوياً
@@ -807,14 +807,14 @@ export function QuickTourView({ onOpenTab }: { onOpenTab: (t: WorkspaceTabType, 
             className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-5 flex flex-col justify-between gap-4"
           >
             <div className="space-y-1.5">
-              <div className="text-xs font-mono-num font-bold text-[#00A8E8]">{s.num}</div>
+              <div className="text-xs font-mono-num font-bold text-[#A16207]">{s.num}</div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">{s.title}</h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">{s.desc}</p>
             </div>
             <button
               type="button"
               onClick={s.action}
-              className="self-start px-4 py-2 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white cursor-pointer"
+              className="self-start px-4 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white cursor-pointer"
             >
               {s.btn}
             </button>
@@ -851,7 +851,7 @@ export function SupportAndLicenseView({
     <div className="max-w-[1000px] mx-auto px-4 sm:px-6 py-5 space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-5 space-y-3">
-          <div className="flex items-center gap-2 text-[#00A8E8]">
+          <div className="flex items-center gap-2 text-[#A16207]">
             <ShieldCheck className="w-6 h-6" />
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">بيانات الترخيص والاشتراك</h3>
           </div>
@@ -905,7 +905,7 @@ export function SupportAndLicenseView({
         </div>
 
         <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-5 space-y-3">
-          <div className="flex items-center gap-2 text-[#17B34B]">
+          <div className="flex items-center gap-2 text-[#1E3A8A]">
             <Headphones className="w-6 h-6" />
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">خدمة العملاء والموزعين</h3>
           </div>
@@ -919,7 +919,7 @@ export function SupportAndLicenseView({
                 href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2.5 px-4 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
               >
                 <MessageCircle className="w-4 h-4" />
                 تواصل للتجديد أو الدعم عبر واتساب

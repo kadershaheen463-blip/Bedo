@@ -944,7 +944,7 @@ export function DocumentEditorView({
               setInvoiceSearchQuery('');
               setShowInvoiceSearch(true);
             }}
-            className="px-3 py-1.5 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <FileSearch className="w-3.5 h-3.5" />
             بحث عن فاتورة
@@ -967,7 +967,7 @@ export function DocumentEditorView({
           <button
             type="button"
             onClick={() => csvImportRef.current?.click()}
-            className="px-3.5 py-1.5 text-xs font-semibold bg-[#00A8E8] hover:bg-[#0097d1] text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-semibold bg-[#A16207] hover:bg-[#854D0E] text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             استيراد ملف أصناف وأسعار (Excel / CSV)
@@ -1005,7 +1005,7 @@ export function DocumentEditorView({
                   <button
                     type="button"
                     onClick={handleApplyLoadedInvoiceMeta}
-                    className="px-2.5 py-1 text-xs font-semibold bg-[#00A8E8] hover:bg-[#0097d1] text-white cursor-pointer"
+                    className="px-2.5 py-1 text-xs font-semibold bg-[#A16207] hover:bg-[#854D0E] text-white cursor-pointer"
                   >
                     نفس العميل والمخزن
                   </button>
@@ -1157,7 +1157,7 @@ export function DocumentEditorView({
                       );
                       setShowInvoiceSearch(true);
                     }}
-                    className="px-2.5 py-1 text-[11px] font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white cursor-pointer"
+                    className="px-2.5 py-1 text-[11px] font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white cursor-pointer"
                   >
                     جلب فاتورة كاملة
                   </button>
@@ -1192,7 +1192,7 @@ export function DocumentEditorView({
                             {entry.itemName}
                           </div>
                           {inLinesQty > 0 && (
-                            <span className="text-[10px] font-mono-num font-bold bg-[#17B34B] text-white px-1.5 py-0.5 shrink-0">
+                            <span className="text-[10px] font-mono-num font-bold bg-[#1E3A8A] text-white px-1.5 py-0.5 shrink-0">
                               +{inLinesQty}
                             </span>
                           )}
@@ -1243,7 +1243,7 @@ export function DocumentEditorView({
                 onDoubleClick={() => setShowAllPickerItems((prev) => !prev)}
                 onKeyDown={handleBarcodeKeyDown}
                 placeholder="امسح الباركود أو اكتب الكود/الاسم، أو اضغط مرتين لعرض كل الأصناف..."
-                className="w-full pr-9 pl-40 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
+                className="w-full pr-9 pl-40 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
               />
               <div className="absolute left-2.5 flex items-center gap-2">
                 <button
@@ -1251,8 +1251,8 @@ export function DocumentEditorView({
                   onClick={() => setShowAllPickerItems((prev) => !prev)}
                   className={`px-2 py-0.5 text-[11px] font-semibold border transition-colors cursor-pointer ${
                     showAllPickerItems
-                      ? 'bg-[#17B34B] text-white border-[#17B34B]'
-                      : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-black/15 dark:border-white/15 hover:border-[#17B34B]'
+                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                      : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-black/15 dark:border-white/15 hover:border-[#1E3A8A]'
                   }`}
                 >
                   {showAllPickerItems ? 'تصغير القائمة' : `كل الأصناف (${db.items.length})`}
@@ -1273,7 +1273,7 @@ export function DocumentEditorView({
                   <button
                     type="button"
                     onClick={() => setShowAllPickerItems(true)}
-                    className="text-[#17B34B] font-semibold hover:underline cursor-pointer"
+                    className="text-[#1E3A8A] font-semibold hover:underline cursor-pointer"
                   >
                     عرض كل النتائج ({matchedPickerItems.length})
                   </button>
@@ -1298,7 +1298,7 @@ export function DocumentEditorView({
                     key={it.id}
                     type="button"
                     onClick={() => addItemLine(it.id)}
-                    className="text-right p-2.5 bg-slate-50 dark:bg-zinc-800 hover:bg-[#17B34B]/10 dark:hover:bg-[#17B34B]/20 border border-black/10 dark:border-white/10 transition-colors cursor-pointer"
+                    className="text-right p-2.5 bg-slate-50 dark:bg-zinc-800 hover:bg-[#1E3A8A]/10 dark:hover:bg-[#1E3A8A]/20 border border-black/10 dark:border-white/10 transition-colors cursor-pointer"
                   >
                     <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                       {it.name}
@@ -1413,7 +1413,7 @@ export function DocumentEditorView({
               <button
                 type="button"
                 onClick={applyGlobalDiscount}
-                className="px-3 py-1.5 text-xs font-semibold bg-[#00A8E8] hover:bg-[#0097d1] text-white cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold bg-[#A16207] hover:bg-[#854D0E] text-white cursor-pointer"
               >
                 تطبيق
               </button>
@@ -1431,7 +1431,7 @@ export function DocumentEditorView({
               <span>
                 إجمالي الخصم
                 {totals.discountPct > 0 ? (
-                  <strong className="font-mono-num text-[#00A8E8] mr-1">
+                  <strong className="font-mono-num text-[#A16207] mr-1">
                     ({totals.discountPct}%)
                   </strong>
                 ) : null}
@@ -1461,7 +1461,7 @@ export function DocumentEditorView({
 
             <div className="flex items-center justify-between pt-3 border-t border-black/10 dark:border-white/10 text-base font-bold text-slate-900 dark:text-white">
               <span>الصافي المستحق</span>
-              <span className="font-mono-num text-lg text-[#17B34B]">
+              <span className="font-mono-num text-lg text-[#1E3A8A]">
                 {formatMoney(totals.netTotal, db.settings.currency)}
               </span>
             </div>
@@ -1481,7 +1481,7 @@ export function DocumentEditorView({
                       setPaidAmount(String(totals.netTotal));
                       setCreateInstallment(false);
                     }}
-                    className="text-[11px] font-semibold text-[#17B34B] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#1E3A8A] hover:underline cursor-pointer"
                   >
                     مدفوع بالكامل
                   </button>
@@ -1824,7 +1824,7 @@ export function DocumentEditorView({
           <div className="w-full max-w-3xl max-h-[85vh] flex flex-col bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
             <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-black/10 dark:border-white/10">
               <div className="flex items-center gap-2">
-                <FileSearch className="w-5 h-5 text-[#17B34B]" />
+                <FileSearch className="w-5 h-5 text-[#1E3A8A]" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   بحث عن فاتورة وجلب أصنافها
                 </h3>
@@ -1848,7 +1848,7 @@ export function DocumentEditorView({
                   value={invoiceSearchQuery}
                   onChange={(e) => setInvoiceSearchQuery(e.target.value)}
                   placeholder="ابحث برقم الفاتورة (مثل S-1001)، اسم العميل/المورد، التاريخ، أو اسم صنف..."
-                  className="w-full pr-9 pl-3 py-2 text-sm bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
+                  className="w-full pr-9 pl-3 py-2 text-sm bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
                 />
               </div>
               <div className="flex flex-wrap items-end gap-2.5 text-xs">
@@ -1905,7 +1905,7 @@ export function DocumentEditorView({
                     onClick={() => setInvoiceSearchScope('same')}
                     className={`px-3 py-1 font-semibold border cursor-pointer ${
                       invoiceSearchScope === 'same'
-                        ? 'bg-[#17B34B] text-white border-[#17B34B]'
+                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
                         : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-black/15 dark:border-white/15'
                     }`}
                   >
@@ -1916,7 +1916,7 @@ export function DocumentEditorView({
                     onClick={() => setInvoiceSearchScope('all')}
                     className={`px-3 py-1 font-semibold border cursor-pointer ${
                       invoiceSearchScope === 'all'
-                        ? 'bg-[#00A8E8] text-white border-[#00A8E8]'
+                        ? 'bg-[#A16207] text-white border-[#A16207]'
                         : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-black/15 dark:border-white/15'
                     }`}
                   >
@@ -1968,7 +1968,7 @@ export function DocumentEditorView({
                           الأصناف ({inv.lines.length}): {previewNames}
                           {extraCount > 0 ? ` +${extraCount} أخرى` : ''}
                         </div>
-                        <div className="text-xs font-mono-num font-bold text-[#17B34B]">
+                        <div className="text-xs font-mono-num font-bold text-[#1E3A8A]">
                           الإجمالي: {formatMoney(inv.netTotal, db.settings.currency)}
                         </div>
                       </div>
@@ -1979,7 +1979,7 @@ export function DocumentEditorView({
                             loadLinesFromInvoice(inv, 'replace');
                             setShowInvoiceSearch(false);
                           }}
-                          className="px-3 py-1.5 text-xs font-bold bg-[#17B34B] hover:bg-[#149e42] text-white cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-bold bg-[#1E3A8A] hover:bg-[#162C66] text-white cursor-pointer"
                         >
                           جلب الأصناف
                         </button>
@@ -1990,7 +1990,7 @@ export function DocumentEditorView({
                               loadLinesFromInvoice(inv, 'merge');
                               setShowInvoiceSearch(false);
                             }}
-                            className="px-3 py-1.5 text-xs font-semibold bg-[#00A8E8] hover:bg-[#0097d1] text-white cursor-pointer"
+                            className="px-3 py-1.5 text-xs font-semibold bg-[#A16207] hover:bg-[#854D0E] text-white cursor-pointer"
                           >
                             دمج مع الحالية
                           </button>

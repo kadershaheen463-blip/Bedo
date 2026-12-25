@@ -253,7 +253,7 @@ export function TreasuryView({
             <div className="text-xs text-slate-500 dark:text-zinc-400">
               إجمالي السيولة النقدية (كافة الخزائن والمحافظ والبنوك)
             </div>
-            <div className="text-2xl font-bold font-mono-num text-[#17B34B] mt-0.5">
+            <div className="text-2xl font-bold font-mono-num text-[#1E3A8A] mt-0.5">
               {formatMoney(totalBalance, db.settings.currency)}
             </div>
           </div>
@@ -269,7 +269,7 @@ export function TreasuryView({
             <button
               type="button"
               onClick={() => setIsAddBoxOpen(true)}
-              className="px-3 py-2 text-xs font-semibold bg-[#17B34B] text-white inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               إضافة خزينة / محفظة
@@ -309,7 +309,7 @@ export function TreasuryView({
               onClick={() => switchVoucherType('receipt')}
               className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 voucherType === 'receipt'
-                  ? 'bg-[#19C463] text-white'
+                  ? 'bg-[#274690] text-white'
                   : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300'
               }`}
             >
@@ -424,7 +424,7 @@ export function TreasuryView({
               type="submit"
               className={`w-full py-2.5 text-sm font-bold text-white transition-colors cursor-pointer ${
                 voucherType === 'receipt'
-                  ? 'bg-[#19C463] hover:bg-[#15ad57]'
+                  ? 'bg-[#274690] hover:bg-[#1E3A8A]'
                   : 'bg-[#F25C69] hover:bg-[#df4b58]'
               }`}
             >
@@ -717,7 +717,7 @@ export function TreasuryView({
               />
               <button
                 type="submit"
-                className="w-full py-2 text-xs font-bold bg-[#17B34B] text-white cursor-pointer"
+                className="w-full py-2 text-xs font-bold bg-[#1E3A8A] text-white cursor-pointer"
               >
                 حفظ الخزينة
               </button>
@@ -785,7 +785,7 @@ export function TreasuryView({
               </div>
               <button
                 type="submit"
-                className="w-full py-2 text-xs font-bold bg-[#00A8E8] text-white cursor-pointer"
+                className="w-full py-2 text-xs font-bold bg-[#A16207] text-white cursor-pointer"
               >
                 تنفيذ التحويل
               </button>

@@ -470,7 +470,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-2 text-xs font-semibold bg-[#00A8E8] hover:bg-[#0097d1] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-3 py-2 text-xs font-semibold bg-[#A16207] hover:bg-[#854D0E] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             استيراد بضاعة (Excel / CSV)
@@ -508,7 +508,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <button
             type="button"
             onClick={openNewItem}
-            className="px-4 py-2 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             إضافة صنف جديد
@@ -525,7 +525,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             <button
               type="button"
               onClick={handleApplyCost16ToFiltered}
-              className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold cursor-pointer"
+              className="px-3.5 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold cursor-pointer"
             >
               تأكيد التطبيق (-16%)
             </button>
@@ -541,14 +541,14 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
       )}
 
       {!hasPoloCatalog && (
-        <div className="px-4 py-3 text-xs font-semibold border border-[#00A8E8]/40 bg-[#00A8E8]/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
+        <div className="px-4 py-3 text-xs font-semibold border border-[#A16207]/40 bg-[#A16207]/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
           <span>
             تتوفر قائمة أسعار بولو إيجيبت وبروج وأوستن (499 صنف سباكة: PP-R و PP-R UV و UPVC و PP-H وإكسسوارات) جاهزة للإضافة للبضاعة.
           </span>
           <button
             type="button"
             onClick={handleLoadPoloCatalog}
-            className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
           >
             إضافة الـ 499 صنف إلى البضاعة الآن
           </button>
@@ -563,7 +563,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <button
             type="button"
             onClick={handleApplyCost16ToPolo}
-            className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
           >
             تحديث سعر التكلفة بخصم 16% الآن
           </button>
@@ -598,7 +598,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث باسم الصنف أو الكود / الباركود..."
-            className="w-full pr-9 pl-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
+            className="w-full pr-9 pl-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
           />
         </div>
 
@@ -606,7 +606,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
+            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
           >
             <option value="all">كل التصنيفات</option>
             {categories.map((cat) => (
@@ -621,7 +621,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <select
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
+            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
           >
             <option value="all">كل المخازن</option>
             {db.warehouses.map((w) => (
@@ -658,7 +658,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             <button
               type="button"
               onClick={openNewItem}
-              className="px-4 py-2 text-xs font-semibold bg-[#17B34B] text-white hover:bg-[#149e42] cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold bg-[#1E3A8A] text-white hover:bg-[#162C66] cursor-pointer"
             >
               إضافة أول صنف
             </button>
@@ -707,7 +707,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                     <td className="py-2.5 px-4 font-mono-num text-left font-semibold text-slate-900 dark:text-white">
                       {formatMoney(item.salePrice, db.settings.currency)}
                     </td>
-                    <td className="py-2.5 px-4 font-mono-num text-center text-xs text-[#00A8E8] font-semibold">
+                    <td className="py-2.5 px-4 font-mono-num text-center text-xs text-[#A16207] font-semibold">
                       {item.discountPercent ?? 0}%
                     </td>
                     <td className="py-2.5 px-4 font-mono-num text-left font-bold text-slate-900 dark:text-white">
@@ -730,7 +730,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                           type="button"
                           onClick={() => setBarcodeItem(item)}
                           title="طباعة باركود"
-                          className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#17B34B] cursor-pointer"
+                          className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#1E3A8A] cursor-pointer"
                         >
                           <Barcode className="w-4 h-4" />
                         </button>
@@ -738,7 +738,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                           type="button"
                           onClick={() => openEditItem(item)}
                           title="تعديل الصنف"
-                          className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#00A8E8] cursor-pointer"
+                          className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#A16207] cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -781,7 +781,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3 py-1.5 text-xs font-semibold bg-[#17B34B] text-white inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   طباعة
@@ -896,7 +896,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                         const s = Math.max(0, Number(salePrice) || 0);
                         setCostPrice(String(Math.round(s * 0.84 * 100) / 100));
                       }}
-                      className="text-[10px] font-bold text-[#00A8E8] hover:underline cursor-pointer"
+                      className="text-[10px] font-bold text-[#A16207] hover:underline cursor-pointer"
                     >
                       خصم 16%
                     </button>
@@ -992,7 +992,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white cursor-pointer"
+                  className="px-5 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white cursor-pointer"
                 >
                   حفظ الصنف
                 </button>
@@ -1059,7 +1059,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
               </div>
               <button
                 type="submit"
-                className="w-full py-2 text-xs font-semibold bg-[#0B878F] hover:bg-[#09757c] text-white cursor-pointer"
+                className="w-full py-2 text-xs font-semibold bg-[#1E40AF] hover:bg-[#1E3A8A] text-white cursor-pointer"
               >
                 حفظ المخزن الجديد
               </button>

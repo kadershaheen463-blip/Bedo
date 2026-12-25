@@ -59,7 +59,7 @@ export function LoginScreen({ db, onLoginSuccess, cloudEmail, onCloudSignOut }: 
     <div className="min-h-screen workspace-textured-dark text-white flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 border border-white/15 bg-zinc-900/95">
         {/* Right Brand Panel */}
-        <div className="lg:col-span-5 bg-[#17B34B] text-white p-8 flex flex-col justify-between gap-8">
+        <div className="lg:col-span-5 bg-[#1E3A8A] text-white p-8 flex flex-col justify-between gap-8">
           <div className="space-y-4">
             <div className="w-16 h-16 bg-black/15 flex items-center justify-center">
               <SahlBrandIcon className="w-11 h-11" />
@@ -118,7 +118,7 @@ export function LoginScreen({ db, onLoginSuccess, cloudEmail, onCloudSignOut }: 
               onClick={() => handleKindSwitch('owner')}
               className={`py-2.5 px-3 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 loginKind === 'owner'
-                  ? 'bg-[#17B34B] text-white'
+                  ? 'bg-[#1E3A8A] text-white'
                   : 'text-zinc-300 hover:text-white'
               }`}
             >
@@ -130,7 +130,7 @@ export function LoginScreen({ db, onLoginSuccess, cloudEmail, onCloudSignOut }: 
               onClick={() => handleKindSwitch('employee')}
               className={`py-2.5 px-3 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 loginKind === 'employee'
-                  ? 'bg-[#00A8E8] text-white'
+                  ? 'bg-[#A16207] text-white'
                   : 'text-zinc-300 hover:text-white'
               }`}
             >
@@ -155,7 +155,7 @@ export function LoginScreen({ db, onLoginSuccess, cloudEmail, onCloudSignOut }: 
                     setSelectedUserId(e.target.value);
                     setErrorMsg('');
                   }}
-                  className="w-full px-3 py-2.5 text-sm bg-zinc-800 border border-white/15 text-white focus:outline-none focus:border-[#17B34B]"
+                  className="w-full px-3 py-2.5 text-sm bg-zinc-800 border border-white/15 text-white focus:outline-none focus:border-[#1E3A8A]"
                 >
                   {availableUsers.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -181,7 +181,7 @@ export function LoginScreen({ db, onLoginSuccess, cloudEmail, onCloudSignOut }: 
                     setErrorMsg('');
                   }}
                   placeholder="أدخل رمز الدخول..."
-                  className="w-full pr-9 pl-3 py-2.5 text-sm font-mono-num bg-zinc-800 border border-white/15 text-white focus:outline-none focus:border-[#17B34B]"
+                  className="w-full pr-9 pl-3 py-2.5 text-sm font-mono-num bg-zinc-800 border border-white/15 text-white focus:outline-none focus:border-[#1E3A8A]"
                   autoFocus
                   required
                 />
@@ -200,8 +200,8 @@ export function LoginScreen({ db, onLoginSuccess, cloudEmail, onCloudSignOut }: 
               disabled={availableUsers.length === 0}
               className={`w-full py-3 text-sm font-bold text-white inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-40 ${
                 loginKind === 'owner'
-                  ? 'bg-[#17B34B] hover:bg-[#149e42]'
-                  : 'bg-[#00A8E8] hover:bg-[#0097d1]'
+                  ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
+                  : 'bg-[#A16207] hover:bg-[#854D0E]'
               }`}
             >
               <LogIn className="w-4 h-4" />

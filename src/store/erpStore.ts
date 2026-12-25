@@ -1032,7 +1032,7 @@ export function getDocTypeMeta(docType: InvoiceDocType): {
         title: 'مرتجع بيع',
         prefix: 'SR',
         accountRole: 'customer',
-        accentClass: 'bg-[#17B34B]',
+        accentClass: 'bg-[#1E3A8A]',
       };
     case 'purchase_return':
       return {

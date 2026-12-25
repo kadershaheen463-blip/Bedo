@@ -69,11 +69,11 @@ export function ReportsView({ db, mode }: ReportsViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-4">
         <div className="flex items-center gap-3">
           {activeMode === 'daily' ? (
-            <ClipboardCheck className="w-7 h-7 text-[#04476B] dark:text-[#00A8E8]" />
+            <ClipboardCheck className="w-7 h-7 text-[#04476B] dark:text-[#A16207]" />
           ) : activeMode === 'pnl' ? (
-            <TrendingUp className="w-7 h-7 text-[#17B34B]" />
+            <TrendingUp className="w-7 h-7 text-[#1E3A8A]" />
           ) : (
-            <BarChart3 className="w-7 h-7 text-[#04476B] dark:text-[#00A8E8]" />
+            <BarChart3 className="w-7 h-7 text-[#04476B] dark:text-[#A16207]" />
           )}
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
@@ -205,7 +205,7 @@ export function ReportsView({ db, mode }: ReportsViewProps) {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-4">
             <div>
               <div className="text-xs text-slate-500 dark:text-zinc-400">مبيعات اليوم</div>
-              <div className="text-lg font-bold font-mono-num text-[#17B34B] mt-0.5">
+              <div className="text-lg font-bold font-mono-num text-[#1E3A8A] mt-0.5">
                 {formatMoney(dailySummary.sales, db.settings.currency)}
               </div>
             </div>
@@ -312,13 +312,13 @@ export function ReportsView({ db, mode }: ReportsViewProps) {
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-zinc-400">مجمل الربح التقديري</div>
-              <div className="text-lg font-bold font-mono-num text-[#17B34B] mt-0.5">
+              <div className="text-lg font-bold font-mono-num text-[#1E3A8A] mt-0.5">
                 {formatMoney(salesAnalysis.grossProfit, db.settings.currency)}
               </div>
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-zinc-400">هامش الربح</div>
-              <div className="text-lg font-bold font-mono-num text-[#00A8E8] mt-0.5">
+              <div className="text-lg font-bold font-mono-num text-[#A16207] mt-0.5">
                 {salesAnalysis.marginPct.toFixed(1)}%
               </div>
             </div>
@@ -351,7 +351,7 @@ export function ReportsView({ db, mode }: ReportsViewProps) {
                           </span>
                         </div>
                         <div className="h-2.5 bg-slate-100 dark:bg-zinc-800 overflow-hidden">
-                          <div className="h-full bg-[#17B34B]" style={{ width: `${widthPct}%` }} />
+                          <div className="h-full bg-[#1E3A8A]" style={{ width: `${widthPct}%` }} />
                         </div>
                       </div>
                     );
@@ -384,7 +384,7 @@ export function ReportsView({ db, mode }: ReportsViewProps) {
                           {c.name}
                         </td>
                         <td className="py-2.5 text-center font-mono-num">{c.count}</td>
-                        <td className="py-2.5 text-left font-mono-num font-bold text-[#17B34B]">
+                        <td className="py-2.5 text-left font-mono-num font-bold text-[#1E3A8A]">
                           {formatMoney(c.total, db.settings.currency)}
                         </td>
                       </tr>
@@ -428,7 +428,7 @@ export function ReportsView({ db, mode }: ReportsViewProps) {
                   {formatMoney(salesAnalysis.netCogs, db.settings.currency)}
                 </span>
               </div>
-              <div className="py-2.5 flex justify-between font-bold text-[#00A8E8]">
+              <div className="py-2.5 flex justify-between font-bold text-[#A16207]">
                 <span>(=) مجمل الربح</span>
                 <span className="font-mono-num">
                   {formatMoney(salesAnalysis.grossProfit, db.settings.currency)}
@@ -445,7 +445,7 @@ export function ReportsView({ db, mode }: ReportsViewProps) {
                 <span
                   className={`font-mono-num text-lg ${
                     salesAnalysis.netProfit >= 0
-                      ? 'text-[#17B34B]'
+                      ? 'text-[#1E3A8A]'
                       : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >

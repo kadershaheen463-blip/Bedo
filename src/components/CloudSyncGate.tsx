@@ -331,7 +331,7 @@ export function CloudSyncGate({
       >
         <div className="bg-zinc-900 border border-white/15 px-6 py-5 space-y-4 max-w-sm w-full">
           <div className="flex items-center gap-3 text-sm font-semibold">
-            <Loader2 className="w-5 h-5 animate-spin text-[#17B34B] shrink-0" />
+            <Loader2 className="w-5 h-5 animate-spin text-[#E5C558] shrink-0" />
             <span>جاري التحقق من الحساب والترخيص...</span>
           </div>
           {onContinueOffline && (
@@ -358,7 +358,7 @@ export function CloudSyncGate({
         <div className="w-full max-w-2xl bg-zinc-900 border border-white/15 p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-[#17B34B] text-white flex items-center justify-center">
+              <div className="w-12 h-12 bg-[#1E3A8A] text-white flex items-center justify-center">
                 <SahlBrandIcon className="w-8 h-8" />
               </div>
               <div>
@@ -372,7 +372,7 @@ export function CloudSyncGate({
           </div>
 
           <div className="bg-zinc-800/80 border border-white/10 p-4 space-y-2 text-xs text-zinc-300 leading-relaxed">
-            <div className="flex items-center gap-2 text-[#17B34B] font-bold">
+            <div className="flex items-center gap-2 text-[#E5C558] font-bold">
               <Cloud className="w-4 h-4" />
               <span>تسجيل الدخول للبدء أو تفعيل كود الترخيص</span>
             </div>
@@ -395,7 +395,7 @@ export function CloudSyncGate({
                 type="button"
                 disabled={busy}
                 onClick={handleGoogleSignIn}
-                className="w-full py-3 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full py-3 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
                 متابعة بحساب Google
@@ -409,7 +409,7 @@ export function CloudSyncGate({
                 className={`w-full py-3 text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                   isOnline
                     ? 'bg-zinc-800 hover:bg-zinc-700 border border-white/15 text-zinc-100'
-                    : 'bg-[#17B34B] hover:bg-[#149e42] text-white'
+                    : 'bg-[#1E3A8A] hover:bg-[#162C66] text-white'
                 }`}
               >
                 العمل بدون إنترنت الآن (الحفظ محلياً والمزامنة لاحقاً)
@@ -454,7 +454,7 @@ export function CloudSyncGate({
             <button
               type="button"
               onClick={onRetryConnection}
-              className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold cursor-pointer"
+              className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold cursor-pointer"
             >
               إعادة المحاولة الآن
             </button>
@@ -556,7 +556,7 @@ export function CloudSyncGate({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
                 تجديد الاشتراك الآن
@@ -583,7 +583,7 @@ export function CloudSyncGate({
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
+              className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
             >
               <MessageCircle className="w-4 h-4" />
               {isSuspended ? 'تواصل عبر واتساب لإعادة التفعيل' : 'تواصل عبر واتساب لتجديد الاشتراك'}
@@ -604,7 +604,7 @@ export function CloudSyncGate({
         <div className="w-full max-w-2xl bg-zinc-900 border border-white/15 p-6 sm:p-8 space-y-5">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
             <div className="flex items-center gap-3">
-              <Database className="w-7 h-7 text-[#17B34B]" />
+              <Database className="w-7 h-7 text-[#E5C558]" />
               <div>
                 <h2 className="text-lg font-bold">تهيئة قاعدة بيانات شاهين الرئيسية</h2>
                 <p className="text-xs text-zinc-400">الحساب المتصل: {firebaseUser.email}</p>
@@ -637,7 +637,7 @@ export function CloudSyncGate({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleInitOwnerWorkspace('local_or_seed')}
-                className="p-4 bg-[#17B34B] hover:bg-[#149e42] text-white text-right space-y-1 cursor-pointer disabled:opacity-50"
+                className="p-4 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-right space-y-1 cursor-pointer disabled:opacity-50"
               >
                 <div className="font-bold text-sm flex items-center gap-2">
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
@@ -676,7 +676,7 @@ export function CloudSyncGate({
         <div className="w-full max-w-xl bg-zinc-900 border border-white/15 p-6 sm:p-7 space-y-5">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 bg-[#17B34B] text-white flex items-center justify-center">
+              <div className="w-10 h-10 bg-[#1E3A8A] text-white flex items-center justify-center">
                 <SahlBrandIcon className="w-6 h-6" />
               </div>
               <div>
@@ -705,7 +705,7 @@ export function CloudSyncGate({
               }}
               className={`py-2.5 px-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 onboardingMode === 'activate'
-                  ? 'bg-[#17B34B] text-white'
+                  ? 'bg-[#1E3A8A] text-white'
                   : 'text-zinc-300 hover:bg-zinc-700/60'
               }`}
             >
@@ -720,7 +720,7 @@ export function CloudSyncGate({
               }}
               className={`py-2.5 px-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 onboardingMode === 'join'
-                  ? 'bg-[#00A8E8] text-white'
+                  ? 'bg-[#A16207] text-white'
                   : 'text-zinc-300 hover:bg-zinc-700/60'
               }`}
             >
@@ -766,7 +766,7 @@ export function CloudSyncGate({
                   type="checkbox"
                   checked={includeSampleCatalog}
                   onChange={(e) => setIncludeSampleCatalog(e.target.checked)}
-                  className="mt-0.5 accent-[#17B34B]"
+                  className="mt-0.5 accent-[#1E3A8A]"
                 />
                 <span>
                   <strong className="text-white block">إضافة دليل أصناف تجريبي (سباكة)</strong>
@@ -784,7 +784,7 @@ export function CloudSyncGate({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Building2 className="w-4 h-4" />}
                 تفعيل وإنشاء مساحة عمل الشركة
@@ -857,7 +857,7 @@ export function CloudSyncGate({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 bg-[#00A8E8] hover:bg-[#0097d1] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 bg-[#A16207] hover:bg-[#854D0E] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 إرسال طلب الانضمام
@@ -878,7 +878,7 @@ export function CloudSyncGate({
       <div className="w-full max-w-lg bg-zinc-900 border border-white/15 p-6 space-y-5">
         <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
           <div className="flex items-center gap-2.5">
-            <UserPlus className="w-6 h-6 text-[#00A8E8]" />
+            <UserPlus className="w-6 h-6 text-[#A16207]" />
             <div>
               <h2 className="text-base font-bold">طلب الانضمام لفريق العمل</h2>
               <p className="text-xs text-zinc-400">
@@ -948,7 +948,7 @@ export function CloudSyncGate({
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 bg-[#00A8E8] hover:bg-[#0097d1] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-2.5 bg-[#A16207] hover:bg-[#854D0E] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               إرسال طلب الانضمام

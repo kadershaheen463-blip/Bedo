@@ -153,7 +153,7 @@ export function SearchableAccountSelect({
           }}
           onKeyDown={handleKeyDown}
           autoComplete="off"
-          className="w-full pr-8 pl-11 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
+          className="w-full pr-8 pl-11 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
         />
         <div className="absolute left-2 flex items-center gap-1">
           {showClearBtn && (
@@ -195,7 +195,7 @@ export function SearchableAccountSelect({
               onClick={() => selectAccount('')}
               className={`w-full text-right px-3 py-2 text-xs border-b border-black/5 dark:border-white/5 cursor-pointer ${
                 !value
-                  ? 'bg-[#17B34B]/10 text-[#17B34B] font-semibold'
+                  ? 'bg-[#1E3A8A]/10 text-[#1E3A8A] font-semibold'
                   : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
               }`}
             >
@@ -219,9 +219,9 @@ export function SearchableAccountSelect({
                   onClick={() => selectAccount(acc.id)}
                   className={`w-full text-right px-3 py-2 text-xs flex items-center justify-between gap-2 border-b last:border-b-0 border-black/5 dark:border-white/5 cursor-pointer ${
                     isHighlighted
-                      ? 'bg-[#17B34B]/15 text-slate-900 dark:text-white'
+                      ? 'bg-[#1E3A8A]/15 text-slate-900 dark:text-white'
                       : isSelected
-                        ? 'bg-[#17B34B]/10 text-[#17B34B] font-semibold'
+                        ? 'bg-[#1E3A8A]/10 text-[#1E3A8A] font-semibold'
                         : 'text-slate-800 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800'
                   }`}
                 >

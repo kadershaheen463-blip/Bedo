@@ -296,7 +296,7 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
 
           <button
             type="submit"
-            className="w-full py-2.5 text-sm font-bold bg-[#17B34B] hover:bg-[#149e42] text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2.5 text-sm font-bold bg-[#1E3A8A] hover:bg-[#162C66] text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             إنشاء جدول الأقساط
@@ -425,7 +425,7 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
                               className={`px-2.5 py-1.5 text-xs font-semibold text-white cursor-pointer ${
                                 isOverdue
                                   ? 'bg-rose-600 hover:bg-rose-700'
-                                  : 'bg-[#17B34B] hover:bg-[#149e42]'
+                                  : 'bg-[#1E3A8A] hover:bg-[#162C66]'
                               }`}
                             >
                               تحصيل
