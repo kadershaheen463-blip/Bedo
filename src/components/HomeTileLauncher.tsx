@@ -143,11 +143,11 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
             className="w-28 shrink-0 bg-[#1E3A8A] hover:bg-[#162C66] text-white flex flex-col items-center justify-center p-3 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <SahlBrandIcon className="w-12 h-12 mb-1" />
-            <span className="text-xl font-bold tracking-tight">شاهين</span>
+            <span className="text-xl font-bold tracking-tight">صقر</span>
           </button>
           <div className="flex flex-col justify-center min-w-0">
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white leading-tight text-balance">
-              شاهين لإدارة الأعمال
+              صقر لإدارة الأعمال
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300 mt-1.5 leading-relaxed">
               النظام المتكامل لإدارة المحلات والمخازن والحسابات والفواتير والخزينة
@@ -228,11 +228,11 @@ export function HomeTileLauncher({ db, onOpenTab }: HomeTileLauncherProps) {
 
             <button
               type="button"
-              onClick={() => onOpenTab('setup', 'إعداد شاهين')}
+              onClick={() => onOpenTab('setup', 'إعداد صقر')}
               className="bg-[#A16207] hover:bg-[#854D0E] text-white h-32 flex flex-col items-center justify-between p-3.5 transition-transform active:scale-[0.98] cursor-pointer"
             >
               <Settings2 className="w-12 h-12 stroke-[1.6] mt-2" />
-              <span className="text-sm font-semibold">إعداد شاهين</span>
+              <span className="text-sm font-semibold">إعداد صقر</span>
             </button>
 
             <button

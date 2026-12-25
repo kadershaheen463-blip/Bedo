@@ -15,10 +15,10 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'شاهين لإدارة الأعمال',
-          short_name: 'شاهين',
+          name: 'صقر لإدارة الأعمال',
+          short_name: 'صقر',
           description:
-            'نظام متكامل لإدارة المحلات والمخازن والحسابات والفواتير والخزينة والتقسيط.',
+            'برنامج عربي متكامل لإدارة المحلات والشركات: محاسبة ومخازن وفواتير وحسابات وخزينة وتقسيط وتقارير.',
           theme_color: '#1E3A8A',
           background_color: '#0B1F4A',
           display: 'standalone',

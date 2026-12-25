@@ -763,8 +763,8 @@ export function QuickTourView({ onOpenTab }: { onOpenTab: (t: WorkspaceTabType, 
       num: '01.',
       title: 'ضبط بيانات المنشأة والعملة',
       desc: 'ابدأ بتحديد اسم المشروع والعملة الافتراضية وإضافة الموظفين والصلاحيات.',
-      action: () => onOpenTab('setup', 'إعداد شاهين'),
-      btn: 'فتح إعداد شاهين',
+      action: () => onOpenTab('setup', 'إعداد صقر'),
+      btn: 'فتح إعداد صقر',
     },
     {
       num: '02.',
@@ -793,7 +793,7 @@ export function QuickTourView({ onOpenTab }: { onOpenTab: (t: WorkspaceTabType, 
     <div className="max-w-[1000px] mx-auto px-4 sm:px-6 py-5 space-y-5">
       <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-6 space-y-2">
         <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
-          أهلاً بكم في نظام شاهين لإدارة الأعمال
+          أهلاً بكم في نظام صقر لإدارة الأعمال
         </h2>
         <p className="text-sm text-slate-600 dark:text-zinc-300">
           دليل خطوة بخطوة لبدء تشغيل متجرك أو شركتك ومتابعة المخازن والخزينة بسهولة تامة.

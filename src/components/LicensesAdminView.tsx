@@ -164,7 +164,7 @@ export function LicensesAdminView({
     const expiryText =
       lic.plan === 'lifetime' || !lic.expiresAt ? 'مدى الحياة' : `حتى تاريخ ${lic.expiresAt}`;
     const msg = [
-      'تم إصدار ترخيصك لتشغيل نظام شاهين لإدارة الأعمال:',
+      'تم إصدار ترخيصك لتشغيل نظام صقر لإدارة الأعمال:',
       lic.customerName ? `الجهة: ${lic.customerName}` : '',
       `كود التفعيل: ${lic.code}`,
       `الباقة: ${getPlanLabel(lic.plan)} (${expiryText})`,

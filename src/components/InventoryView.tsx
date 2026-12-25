@@ -227,7 +227,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
 
   function handleDownloadTemplate() {
     exportWorkbookXlsx(
-      `نموذج-استيراد-أصناف-شاهين.xlsx`,
+      `نموذج-استيراد-أصناف-صقر.xlsx`,
       'الأصناف',
       ['الكود', 'اسم الصنف', 'التصنيف', 'الوحدة', 'سعر التكلفة', 'سعر البيع', 'نسبة الخصم %', 'الكمية', 'حد الطلب'],
       [
