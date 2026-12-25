@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Laptop, PlusSquare, Share, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import {
+  parseDismissedAt,
+  PWA_INSTALL_DISMISSED_KEY,
+  shouldShowPWAInstallBanner,
+} from '../lib/pwaInstallBanner';
 
 interface PWAInstallButtonProps {
-  variant?: 'header' | 'login';
+  variant?: 'header' | 'login' | 'banner';
 }
 
 export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) {
@@ -47,7 +52,9 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
   }
 
   const buttonClass =
-    variant === 'login'
+    variant === 'banner'
+      ? 'min-h-11 w-full px-4 py-2 bg-[#C9A227] hover:bg-[#E5C558] text-[#0B1F4A] text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0 sm:w-auto'
+      : variant === 'login'
       ? 'px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer'
       : 'px-2.5 py-1 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer';
 
@@ -209,6 +216,73 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
         </div>
       )}
     </>
+  );
+}
+
+
+export function PWAInstallBanner() {
+  const { isInstalled, isIOS } = usePWAInstall();
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    let dismissedAt: number | null = null;
+    try {
+      dismissedAt = parseDismissedAt(localStorage.getItem(PWA_INSTALL_DISMISSED_KEY));
+    } catch {
+      dismissedAt = null;
+    }
+    if (!shouldShowPWAInstallBanner({ isInstalled, dismissedAt, now: Date.now() })) {
+      setVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setVisible(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [isInstalled]);
+
+  if (!visible || isInstalled) return null;
+
+  function dismiss() {
+    try {
+      localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage failures; closing still hides the banner for this visit.
+    }
+    setVisible(false);
+  }
+
+  return (
+    <section
+      aria-label="تثبيت صقر كتطبيق"
+      className="no-print fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl border border-[#C9A227]/70 bg-[#0B1F4A] text-white shadow-2xl shadow-black/40 sm:inset-x-4 sm:bottom-4"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
+      <div className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap sm:p-4">
+        <img
+          src="/pwa-192x192.png"
+          alt=""
+          className="h-12 w-12 shrink-0 border border-white/20 object-cover"
+        />
+        <div className="min-w-[170px] flex-1">
+          <p className="text-sm font-extrabold leading-6 sm:text-base">ثبّت صقر كأبليكيشن</p>
+          <p className="text-xs leading-5 text-white/80 sm:text-sm">
+            {isIOS
+              ? 'أضفه للشاشة الرئيسية من زر المشاركة في Safari، وافتحه بأيقونته الخاصة.'
+              : 'أيقونة على جهازك، فتح أسرع، وشغل حتى بدون إنترنت.'}
+          </p>
+        </div>
+        <div className="order-4 w-full sm:order-none sm:w-auto">
+          <PWAInstallButton variant="banner" />
+        </div>
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="إغلاق تنبيه التثبيت"
+          className="inline-flex h-11 w-8 shrink-0 cursor-pointer items-center justify-center text-white/70 transition-colors hover:text-white"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+    </section>
   );
 }
 

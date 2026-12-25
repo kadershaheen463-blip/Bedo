@@ -37,7 +37,7 @@ import { CloudSyncGate, LicenseGateStatus } from './components/CloudSyncGate';
 import { SahlBrandIcon } from './components/ErpLogo';
 import { HomeTileLauncher } from './components/HomeTileLauncher';
 import { LoginScreen } from './components/LoginScreen';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
+import { OfflineIndicator, PWAInstallBanner, PWAInstallButton } from './components/PWAControls';
 import { POLO_PLUMBING_ITEMS } from './data/poloCatalog';
 
 // Heavy workspace views load on demand so the first paint (login + home)
@@ -733,6 +733,7 @@ export default function App() {
           onAccessGranted={handleAccessGranted}
         />
         <OfflineIndicator pendingSyncCount={pendingSyncCount} />
+        <PWAInstallBanner />
       </>
     );
   }
@@ -747,6 +748,7 @@ export default function App() {
           onCloudSignOut={firebaseUser ? handleCloudSignOut : undefined}
         />
         <OfflineIndicator pendingSyncCount={pendingSyncCount} />
+        <PWAInstallBanner />
       </>
     );
   }
@@ -1260,6 +1262,7 @@ export default function App() {
       </footer>
 
       <OfflineIndicator pendingSyncCount={pendingSyncCount} />
+      <PWAInstallBanner />
     </div>
   );
 }
