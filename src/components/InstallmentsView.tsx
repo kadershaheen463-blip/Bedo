@@ -4,6 +4,7 @@ import { formatMoney, getNextDocNumber, todayISO, uid } from '../store/erpStore'
 import { ErpDatabase, InstallmentEntry, InstallmentPlan, TreasuryVoucher } from '../types/erp';
 import { SearchableAccountSelect } from './SearchableAccountSelect';
 import { buildInstallmentEntries } from '../lib/finance';
+import { calcPlanSummary, isInstallmentOverdue } from '../lib/installmentPlans';
 
 interface InstallmentsViewProps {
   db: ErpDatabase;
@@ -313,10 +314,7 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
             </div>
           ) : (
             db.installmentPlans.map((plan) => {
-              const paidCount = plan.installments.filter((e) => e.paid).length;
-              const remainingVal = plan.installments
-                .filter((e) => !e.paid)
-                .reduce((s, e) => s + e.amount, 0);
+              const { paidCount, remainingVal } = calcPlanSummary(plan);
 
               return (
                 <div
@@ -387,7 +385,7 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                     {plan.installments.map((entry) => {
-                      const isOverdue = !entry.paid && entry.dueDate < todayStr;
+                      const isOverdue = isInstallmentOverdue(entry, todayStr);
                       return (
                         <div
                           key={entry.id}
@@ -495,7 +493,7 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
             </thead>
             <tbody>
               {printPlan.installments.map((entry) => {
-                const isOverdue = !entry.paid && entry.dueDate < todayStr;
+                const isOverdue = isInstallmentOverdue(entry, todayStr);
                 return (
                   <tr key={entry.id} className="border-b border-gray-300">
                     <td className="p-2 text-center font-mono-num">{entry.index}</td>
@@ -524,7 +522,7 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
               المسدد:{' '}
               <span className="font-mono-num">
                 {formatMoney(
-                  printPlan.installments.filter((e) => e.paid).reduce((s, e) => s + e.amount, 0),
+                  calcPlanSummary(printPlan).paidVal,
                   db.settings.currency
                 )}
               </span>
@@ -533,7 +531,7 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
               المتبقي:{' '}
               <span className="font-mono-num">
                 {formatMoney(
-                  printPlan.installments.filter((e) => !e.paid).reduce((s, e) => s + e.amount, 0),
+                  calcPlanSummary(printPlan).remainingVal,
                   db.settings.currency
                 )}
               </span>
