@@ -22,6 +22,10 @@ import {
   getSupportConfig,
   getUserProfile,
   isLicenseExpired,
+  buildWhatsAppUrl,
+  formatPlanPrice,
+  getPlanLabel,
+  priceForPlan,
   saveMemberUserProfile,
 } from './lib/licensing';
 import {
@@ -33,6 +37,7 @@ import {
   loadPendingSyncQueue,
   markOfflineReadyDevice,
 } from './lib/offlineSyncQueue';
+import { getExpiryNotice } from './lib/subscriptionPlans';
 import { CloudSyncGate, LicenseGateStatus } from './components/CloudSyncGate';
 import { SahlBrandIcon } from './components/ErpLogo';
 import { HomeTileLauncher } from './components/HomeTileLauncher';
@@ -192,6 +197,7 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState<string>(INITIAL_TAB.id);
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
   const [roleNotice, setRoleNotice] = useState('');
+  const [expiryNoticeDismissedFor, setExpiryNoticeDismissedFor] = useState('');
   const [clockText, setClockText] = useState(() =>
     new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   );
@@ -780,6 +786,20 @@ export default function App() {
       : []),
   ];
 
+  const expiryNotice = getExpiryNotice(activeLicense);
+  const expiryNoticeKey = activeLicense
+    ? `${activeLicense.code}:${activeLicense.expiresAt}:${new Date().toISOString().slice(0, 10)}`
+    : '';
+  const showExpiryNotice =
+    expiryNotice.level !== 'none' && expiryNoticeDismissedFor !== expiryNoticeKey;
+  const renewalWhatsAppUrl =
+    showExpiryNotice && supportConfig.whatsappPhone
+      ? buildWhatsAppUrl(
+          supportConfig.whatsappPhone,
+          `السلام عليكم، أرغب في تجديد اشتراك صقر (${getPlanLabel(activeLicense!.plan)}) للشركة ${db.settings.companyName}. الكود: ${activeLicense!.code}، ينتهي: ${activeLicense!.expiresAt}، سعر التجديد: ${formatPlanPrice(priceForPlan(supportConfig, activeLicense!.plan), supportConfig.currency)}.`
+        )
+      : '';
+
   return (
     <div className={`min-h-screen flex flex-col ${workspaceBgClass}`}>
       {/* Desktop-style Header Shell */}
@@ -892,6 +912,24 @@ export default function App() {
           <div className="bg-emerald-600 text-white px-4 py-1.5 text-xs font-semibold flex items-center gap-2">
             <Cloud className="w-4 h-4 shrink-0" />
             <span>{syncBannerMsg}</span>
+          </div>
+        )}
+        {showExpiryNotice && (
+          <div
+            role="alert"
+            className={`${expiryNotice.level === 'soon' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600 text-white'} px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2`}
+          >
+            <span>⚠️ {expiryNotice.message}</span>
+            <span className="inline-flex items-center gap-2">
+              {renewalWhatsAppUrl && (
+                <a href={renewalWhatsAppUrl} target="_blank" rel="noreferrer" className="px-3 py-1 bg-slate-950 text-white text-[11px] font-bold">
+                  تجديد عبر واتساب
+                </a>
+              )}
+              <button type="button" onClick={() => setExpiryNoticeDismissedFor(expiryNoticeKey)} className="px-2 py-1 border border-current text-[11px] font-bold cursor-pointer">
+                تذكيرني بكرة
+              </button>
+            </span>
           </div>
         )}
         {isCloudAdmin && joinRequests.length > 0 && (

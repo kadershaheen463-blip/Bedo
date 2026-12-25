@@ -354,7 +354,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'code', 'plan', 'status', 'customerName', 'maxDevices', 'expiresAt',
+          'code', 'plan', 'status', 'customerName', 'maxDevices', 'price', 'currency', 'expiresAt',
           'workspaceId', 'ownerUid', 'ownerEmail', 'notes', 'createdByUid',
           'createdAt', 'updatedAt'
         ]) &&
@@ -369,6 +369,8 @@ service cloud.firestore {
         data.maxDevices is number &&
         data.maxDevices >= 1 &&
         data.maxDevices <= 100 &&
+        (!('price' in data) || (data.price is number && data.price >= 0 && data.price <= 10000000)) &&
+        (!('currency' in data) || isValidNonEmptyStr(data.currency, 16)) &&
         isValidStr(data.expiresAt, 20) &&
         isValidStr(data.workspaceId, 128) &&
         isValidStr(data.ownerUid, 128) &&
@@ -401,9 +403,16 @@ service cloud.firestore {
 
     function isValidPublicSupportConfig(data) {
       return data.keys().hasAll(['whatsappPhone', 'supportHours', 'updatedAt']) &&
-        data.keys().hasOnly(['whatsappPhone', 'supportHours', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'whatsappPhone', 'supportHours', 'monthlyPrice', 'yearlyPrice',
+          'lifetimePrice', 'currency', 'updatedAt'
+        ]) &&
         isValidStr(data.whatsappPhone, 30) &&
         isValidStr(data.supportHours, 120) &&
+        (!('monthlyPrice' in data) || (data.monthlyPrice is number && data.monthlyPrice >= 0 && data.monthlyPrice <= 10000000)) &&
+        (!('yearlyPrice' in data) || (data.yearlyPrice is number && data.yearlyPrice >= 0 && data.yearlyPrice <= 10000000)) &&
+        (!('lifetimePrice' in data) || (data.lifetimePrice is number && data.lifetimePrice >= 0 && data.lifetimePrice <= 10000000)) &&
+        (!('currency' in data) || isValidNonEmptyStr(data.currency, 16)) &&
         data.updatedAt is timestamp;
     }
 
@@ -743,7 +752,7 @@ service cloud.firestore {
           (
             isBootstrappedAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'plan', 'status', 'customerName', 'maxDevices', 'expiresAt',
+              'plan', 'status', 'customerName', 'maxDevices', 'price', 'currency', 'expiresAt',
               'workspaceId', 'ownerUid', 'ownerEmail', 'notes', 'updatedAt'
             ])
           ) ||

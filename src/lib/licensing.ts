@@ -28,6 +28,14 @@ import {
   normalizeLicenseCode,
   normalizeWhatsAppDigits,
 } from './licenseUtils';
+import {
+  PlanPricing,
+  clampBulkQuantity,
+  generateUniqueLicenseCodes,
+  formatPlanPrice,
+  normalizePlanPricing,
+  priceForPlan,
+} from './subscriptionPlans';
 
 export {
   buildWhatsAppUrl,
@@ -40,6 +48,8 @@ export {
   normalizeWhatsAppDigits,
 };
 export type { LicensePlan, LicenseStatus };
+export type { PlanPricing };
+export { formatPlanPrice, normalizePlanPricing, priceForPlan };
 
 export interface LicenseRecord {
   code: string;
@@ -47,6 +57,8 @@ export interface LicenseRecord {
   status: LicenseStatus;
   customerName: string;
   maxDevices: number;
+  price: number;
+  currency: string;
   expiresAt: string; // YYYY-MM-DD or '' for lifetime
   workspaceId: string;
   ownerUid: string;
@@ -140,6 +152,8 @@ export async function getLicenseByCode(rawCode: string): Promise<LicenseRecord |
       status: (['unused', 'active', 'suspended'].includes(String(d.status)) ? d.status : 'unused') as LicenseStatus,
       customerName: String(d.customerName || ''),
       maxDevices: Number(d.maxDevices || 5),
+      price: Math.max(0, Number(d.price || 0)),
+      currency: String(d.currency || 'ج.م'),
       expiresAt: String(d.expiresAt || ''),
       workspaceId: String(d.workspaceId || ''),
       ownerUid: String(d.ownerUid || ''),
@@ -170,6 +184,8 @@ export async function listAllLicenses(): Promise<LicenseRecord[]> {
         status: (['unused', 'active', 'suspended'].includes(String(d.status)) ? d.status : 'unused') as LicenseStatus,
         customerName: String(d.customerName || ''),
         maxDevices: Number(d.maxDevices || 5),
+        price: Math.max(0, Number(d.price || 0)),
+        currency: String(d.currency || 'ج.م'),
         expiresAt: String(d.expiresAt || ''),
         workspaceId: String(d.workspaceId || ''),
         ownerUid: String(d.ownerUid || ''),
@@ -197,6 +213,8 @@ export async function createLicense(
     plan: LicensePlan;
     customerName: string;
     maxDevices: number;
+    price?: number;
+    currency?: string;
     expiresAt?: string;
     notes?: string;
   }
@@ -207,6 +225,8 @@ export async function createLicense(
       ? ''
       : clip(input.expiresAt || computeExpiryDate(input.plan), 20);
   const maxDevices = Math.max(1, Math.min(100, Math.round(Number(input.maxDevices) || 5)));
+  const price = Math.max(0, Math.min(10_000_000, Number(input.price) || 0));
+  const currency = clipNonEmpty(input.currency || 'ج.م', 'ج.م', 16);
   const path = `licenses/${code}`;
   try {
     await setDoc(doc(db, 'licenses', code), {
@@ -215,6 +235,8 @@ export async function createLicense(
       status: 'unused',
       customerName: clip(input.customerName.trim(), 120),
       maxDevices,
+      price,
+      currency,
       expiresAt,
       workspaceId: '',
       ownerUid: '',
@@ -230,6 +252,8 @@ export async function createLicense(
       status: 'unused',
       customerName: clip(input.customerName.trim(), 120),
       maxDevices,
+      price,
+      currency,
       expiresAt,
       workspaceId: '',
       ownerUid: '',
@@ -242,12 +266,86 @@ export async function createLicense(
   }
 }
 
+
+export async function createLicenseBatch(
+  adminUser: User,
+  input: {
+    quantity: number;
+    plan: LicensePlan;
+    customerName: string;
+    maxDevices: number;
+    price?: number;
+    currency?: string;
+    expiresAt?: string;
+    notes?: string;
+    existingCodes?: string[];
+  }
+): Promise<LicenseRecord[]> {
+  const quantity = clampBulkQuantity(input.quantity);
+  const codes = generateUniqueLicenseCodes(quantity, input.existingCodes || []);
+  // Avoid overwriting an existing code in the unlikely event of a collision.
+  for (let i = 0; i < codes.length; i += 1) {
+    let existing = await getLicenseByCode(codes[i]);
+    while (existing) {
+      codes[i] = generateUniqueLicenseCodes(1, [...(input.existingCodes || []), ...codes])[0];
+      existing = await getLicenseByCode(codes[i]);
+    }
+  }
+  const expiresAt =
+    input.plan === 'lifetime' ? '' : clip(input.expiresAt || computeExpiryDate(input.plan), 20);
+  const maxDevices = Math.max(1, Math.min(100, Math.round(Number(input.maxDevices) || 5)));
+  const price = Math.max(0, Math.min(10_000_000, Number(input.price) || 0));
+  const currency = clipNonEmpty(input.currency || 'ج.م', 'ج.م', 16);
+  const customerName = clip(input.customerName.trim(), 120);
+  const notes = clip((input.notes || '').trim(), 300);
+  try {
+    const batch = writeBatch(db);
+    for (const code of codes) {
+      batch.set(doc(db, 'licenses', code), {
+        code,
+        plan: input.plan,
+        status: 'unused',
+        customerName,
+        maxDevices,
+        price,
+        currency,
+        expiresAt,
+        workspaceId: '',
+        ownerUid: '',
+        ownerEmail: '',
+        notes,
+        createdByUid: adminUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return codes.map((code) => ({
+      code,
+      plan: input.plan,
+      status: 'unused' as LicenseStatus,
+      customerName,
+      maxDevices,
+      price,
+      currency,
+      expiresAt,
+      workspaceId: '',
+      ownerUid: '',
+      ownerEmail: '',
+      notes,
+      createdByUid: adminUser.uid,
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'licenses');
+  }
+}
+
 export async function updateLicense(
   lic: LicenseRecord,
   patch: Partial<
     Pick<
       LicenseRecord,
-      'plan' | 'status' | 'customerName' | 'maxDevices' | 'expiresAt' | 'workspaceId' | 'ownerUid' | 'ownerEmail' | 'notes'
+      'plan' | 'status' | 'customerName' | 'maxDevices' | 'price' | 'currency' | 'expiresAt' | 'workspaceId' | 'ownerUid' | 'ownerEmail' | 'notes'
     >
   >
 ): Promise<void> {
@@ -260,6 +358,8 @@ export async function updateLicense(
       status: patch.status ?? lic.status,
       customerName: clip(patch.customerName ?? lic.customerName, 120),
       maxDevices: Math.max(1, Math.min(100, Math.round(Number(patch.maxDevices ?? lic.maxDevices) || 5))),
+      price: Math.max(0, Math.min(10_000_000, Number(patch.price ?? lic.price) || 0)),
+      currency: clipNonEmpty(patch.currency ?? lic.currency, 'ج.م', 16),
       expiresAt: nextPlan === 'lifetime' ? '' : clip(patch.expiresAt ?? lic.expiresAt, 20),
       workspaceId: clip(patch.workspaceId ?? lic.workspaceId, 128),
       ownerUid: clip(patch.ownerUid ?? lic.ownerUid, 128),
@@ -427,12 +527,16 @@ export async function renewWorkspaceLicense(
   };
 }
 
-export interface SupportConfig {
+export interface SupportConfig extends PlanPricing {
   whatsappPhone: string;
   supportHours: string;
 }
 
 export const DEFAULT_SUPPORT_CONFIG: SupportConfig = {
+  monthlyPrice: 0,
+  yearlyPrice: 0,
+  lifetimePrice: 0,
+  currency: 'ج.م',
   whatsappPhone: '01105413112',
   supportHours: 'يومياً من 09:00 صباحاً حتى 06:00 مساءً',
 };
@@ -444,6 +548,7 @@ export async function getSupportConfig(): Promise<SupportConfig> {
     if (!snap.exists()) return DEFAULT_SUPPORT_CONFIG;
     const d = snap.data();
     return {
+      ...normalizePlanPricing(d as Partial<PlanPricing>),
       whatsappPhone: clip(d.whatsappPhone, 30),
       supportHours: clipNonEmpty(d.supportHours, DEFAULT_SUPPORT_CONFIG.supportHours, 120),
     };
@@ -459,6 +564,7 @@ export async function getSupportConfig(): Promise<SupportConfig> {
 export async function saveSupportConfig(config: SupportConfig): Promise<SupportConfig> {
   const path = 'appSettings/public';
   const cleaned: SupportConfig = {
+    ...normalizePlanPricing(config),
     whatsappPhone: clip(config.whatsappPhone.trim(), 30),
     supportHours: clipNonEmpty(config.supportHours, DEFAULT_SUPPORT_CONFIG.supportHours, 120),
   };
@@ -466,6 +572,10 @@ export async function saveSupportConfig(config: SupportConfig): Promise<SupportC
     await setDoc(doc(db, 'appSettings', 'public'), {
       whatsappPhone: cleaned.whatsappPhone,
       supportHours: cleaned.supportHours,
+      monthlyPrice: cleaned.monthlyPrice,
+      yearlyPrice: cleaned.yearlyPrice,
+      lifetimePrice: cleaned.lifetimePrice,
+      currency: cleaned.currency,
       updatedAt: serverTimestamp(),
     });
     return cleaned;

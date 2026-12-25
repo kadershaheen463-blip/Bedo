@@ -19,7 +19,7 @@ import {
   LicenseRecord,
   SupportConfig,
   computeExpiryDate,
-  createLicense,
+  createLicenseBatch,
   deleteLicense,
   generateLicenseCode,
   getLicenseStatusLabel,
@@ -37,6 +37,13 @@ import {
   filterLicenses,
   nextToggleStatus,
 } from '../lib/licenseAdmin';
+import {
+  PlanPricing,
+  clampBulkQuantity,
+  formatPlanPrice,
+  normalizePlanPricing,
+  priceForPlan,
+} from '../lib/subscriptionPlans';
 
 interface LicensesAdminViewProps {
   firebaseUser: User | null;
@@ -61,6 +68,7 @@ export function LicensesAdminView({
     supportConfig?.supportHours || 'يومياً من 09:00 صباحاً حتى 06:00 مساءً'
   );
   const [savingSupport, setSavingSupport] = useState(false);
+  const [pricing, setPricing] = useState<PlanPricing>(() => normalizePlanPricing(supportConfig));
 
   // Create form
   const [customerName, setCustomerName] = useState('');
@@ -69,6 +77,8 @@ export function LicensesAdminView({
   const [customExpiry, setCustomExpiry] = useState(() => computeExpiryDate('yearly'));
   const [notes, setNotes] = useState('');
   const [creating, setCreating] = useState(false);
+  const [quantity, setQuantity] = useState('1');
+  const [lastCreated, setLastCreated] = useState<LicenseRecord[]>([]);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -84,6 +94,7 @@ export function LicensesAdminView({
     if (supportConfig) {
       setSupportPhone(supportConfig.whatsappPhone || '');
       if (supportConfig.supportHours) setSupportHours(supportConfig.supportHours);
+      setPricing(normalizePlanPricing(supportConfig));
     }
   }, [supportConfig]);
 
@@ -93,11 +104,13 @@ export function LicensesAdminView({
     setErrorMsg('');
     try {
       const saved = await saveSupportConfig({
+        ...normalizePlanPricing(pricing),
         whatsappPhone: supportPhone,
         supportHours,
       });
+      setPricing(normalizePlanPricing(saved));
       onSupportConfigSaved?.(saved);
-      flashMessage('تم حفظ رقم واتساب الدعم والتجديد — سيظهر الآن لجميع العملاء.');
+      flashMessage('تم حفظ أسعار الخطط وبيانات الدعم — ستظهر الآن لجميع العملاء.');
     } catch {
       setErrorMsg('تعذر حفظ بيانات التواصل. تأكد من الاتصال بالإنترنت.');
     } finally {
@@ -133,21 +146,30 @@ export function LicensesAdminView({
     setCreating(true);
     setErrorMsg('');
     try {
-      const created = await createLicense(firebaseUser, {
-        code: generateLicenseCode(),
+      const count = clampBulkQuantity(quantity);
+      const created = await createLicenseBatch(firebaseUser, {
+        quantity: count,
         plan,
         customerName,
         maxDevices: Number(maxDevices) || 5,
+        price: priceForPlan(pricing, plan),
+        currency: pricing.currency,
         expiresAt: plan === 'lifetime' ? '' : customExpiry || computeExpiryDate(plan),
         notes,
+        existingCodes: licenses.map((lic) => lic.code),
       });
-      setLicenses((prev) => [created, ...prev]);
+      setLicenses((prev) => [...created, ...prev]);
+      setLastCreated(created);
       setCustomerName('');
       setNotes('');
-      flashMessage(`تم إصدار كود الترخيص الجديد: ${created.code}`);
-      copyText(created.code, created.code);
+      flashMessage(
+        created.length === 1
+          ? `تم إصدار كود الاشتراك الجديد: ${created[0].code}`
+          : `تم إصدار ${created.length} كود اشتراك جديد.`
+      );
+      copyText(created.map((lic) => lic.code).join('\n'), 'last-created');
     } catch {
-      setErrorMsg('تعذر إنشاء كود الترخيص. يرجى المحاولة مرة أخرى.');
+      setErrorMsg('تعذر إنشاء أكواد الاشتراك. يرجى المحاولة مرة أخرى.');
     } finally {
       setCreating(false);
     }
@@ -168,6 +190,7 @@ export function LicensesAdminView({
       lic.customerName ? `الجهة: ${lic.customerName}` : '',
       `كود التفعيل: ${lic.code}`,
       `الباقة: ${getPlanLabel(lic.plan)} (${expiryText})`,
+      lic.price > 0 ? `السعر: ${formatPlanPrice(lic.price, lic.currency)}` : '',
       `رابط الدخول: ${appUrl}`,
       'بعد تسجيل الدخول بحساب Google اختر «تفعيل شركة جديدة بكود ترخيص» وأدخل الكود.',
     ]
@@ -342,6 +365,24 @@ export function LicensesAdminView({
             className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15"
           />
         </div>
+        <div className="md:col-span-12 grid grid-cols-2 md:grid-cols-4 gap-3 border-t border-black/10 dark:border-white/10 pt-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">سعر الشهري (30 يوم)</label>
+            <input type="number" min="0" step="0.01" value={pricing.monthlyPrice || ''} onChange={(e) => setPricing({ ...pricing, monthlyPrice: Number(e.target.value) || 0 })} placeholder="مثال: 299" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">سعر السنوي (365 يوم)</label>
+            <input type="number" min="0" step="0.01" value={pricing.yearlyPrice || ''} onChange={(e) => setPricing({ ...pricing, yearlyPrice: Number(e.target.value) || 0 })} placeholder="مثال: 2990" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">سعر مدى الحياة</label>
+            <input type="number" min="0" step="0.01" value={pricing.lifetimePrice || ''} onChange={(e) => setPricing({ ...pricing, lifetimePrice: Number(e.target.value) || 0 })} placeholder="اختياري" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">العملة</label>
+            <input type="text" value={pricing.currency} onChange={(e) => setPricing({ ...pricing, currency: e.target.value })} className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
+          </div>
+        </div>
         <div className="md:col-span-3">
           <button
             type="submit"
@@ -349,7 +390,7 @@ export function LicensesAdminView({
             className="w-full py-2 px-4 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Check className="w-3.5 h-3.5" />
-            {savingSupport ? 'جاري الحفظ...' : 'حفظ بيانات الدعم'}
+            {savingSupport ? 'جاري الحفظ...' : 'حفظ الأسعار وبيانات الدعم'}
           </button>
         </div>
       </form>
@@ -390,9 +431,9 @@ export function LicensesAdminView({
               }}
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
             >
-              <option value="monthly">شهري (30 يوم)</option>
-              <option value="yearly">سنوي (365 يوم)</option>
-              <option value="lifetime">مدى الحياة (بدون انتهاء)</option>
+              <option value="monthly">شهري (30 يوم) — {formatPlanPrice(pricing.monthlyPrice, pricing.currency)}</option>
+              <option value="yearly">سنوي (365 يوم) — {formatPlanPrice(pricing.yearlyPrice, pricing.currency)}</option>
+              <option value="lifetime">مدى الحياة — {formatPlanPrice(pricing.lifetimePrice, pricing.currency)}</option>
             </select>
           </div>
 
@@ -424,6 +465,19 @@ export function LicensesAdminView({
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">عدد الأكواد</label>
+              <input type="number" min="1" max="50" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">إجمالي السعر</label>
+              <div className="px-3 py-2 text-sm font-bold bg-[#A16207]/10 border border-[#A16207]/30 text-[#A16207]">
+                {formatPlanPrice(priceForPlan(pricing, plan) * clampBulkQuantity(quantity), pricing.currency)}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
               ملاحظات البيع (السعر / رقم الهاتف)
@@ -443,9 +497,25 @@ export function LicensesAdminView({
             className="w-full py-2.5 text-sm font-bold bg-[#1E3A8A] hover:bg-[#162C66] text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
-            توليد وحفظ كود التفعيل
+            {clampBulkQuantity(quantity) === 1 ? 'توليد وحفظ كود التفعيل' : `توليد وحفظ ${clampBulkQuantity(quantity)} كود`}
           </button>
         </form>
+
+        {lastCreated.length > 0 && (
+          <div className="lg:col-span-12 bg-[#1E3A8A]/5 border border-[#1E3A8A]/25 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">آخر أكواد تم إصدارها ({lastCreated.length})</h3>
+              <button type="button" onClick={() => copyText(lastCreated.map((lic) => lic.code).join('\n'), 'last-created')} className="px-3 py-1.5 text-xs font-bold bg-[#1E3A8A] text-white cursor-pointer">
+                {copiedKey === 'last-created' ? 'تم النسخ' : 'نسخ كل الأكواد'}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2" dir="ltr">
+              {lastCreated.map((lic) => (
+                <span key={lic.code} className="font-mono-num text-xs font-bold bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 px-2 py-1">{lic.code}</span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Licenses Table */}
         <div className="lg:col-span-8 bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10">
@@ -563,6 +633,7 @@ export function LicensesAdminView({
                         </td>
                         <td className="py-2.5 px-3">
                           <div className="font-semibold">{getPlanLabel(lic.plan)}</div>
+                          <div className="text-[11px] font-bold text-[#A16207]">{formatPlanPrice(lic.price, lic.currency)}</div>
                           <div className="font-mono-num text-[11px] text-slate-500 dark:text-zinc-400">
                             {lic.plan === 'lifetime' ? 'مفتوح' : lic.expiresAt || '-'}
                           </div>
