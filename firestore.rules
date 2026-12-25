@@ -214,14 +214,14 @@ service cloud.firestore {
           'id', 'number', 'docType', 'date', 'warehouseId', 'warehouseName',
           'accountId', 'accountName', 'treasuryAccountId', 'treasuryAccountName',
           'lines', 'subtotal', 'discountTotal', 'taxRate', 'taxAmount', 'netTotal',
-          'paidAmount', 'remainingAmount', 'notes', 'convertedToSaleId',
+          'paidAmount', 'settlementDiscountTotal', 'remainingAmount', 'notes', 'convertedToSaleId',
           'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
           'id', 'number', 'docType', 'date', 'warehouseId', 'warehouseName',
           'accountId', 'accountName', 'treasuryAccountId', 'treasuryAccountName',
           'lines', 'subtotal', 'discountTotal', 'taxRate', 'taxAmount', 'netTotal',
-          'paidAmount', 'remainingAmount', 'notes', 'convertedToSaleId',
+          'paidAmount', 'settlementDiscountTotal', 'remainingAmount', 'notes', 'convertedToSaleId',
           'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.id == invoiceId &&
@@ -245,6 +245,7 @@ service cloud.firestore {
         data.taxAmount is number &&
         data.netTotal is number &&
         data.paidAmount is number &&
+        data.settlementDiscountTotal is number &&
         data.remainingAmount is number &&
         isValidStr(data.notes, 500) &&
         isValidStr(data.convertedToSaleId, 128) &&
@@ -256,12 +257,12 @@ service cloud.firestore {
 
     function isValidVoucher(data, voucherId) {
       return data.keys().hasAll([
-          'id', 'number', 'type', 'date', 'amount', 'treasuryAccountId',
+          'id', 'number', 'type', 'date', 'amount', 'settlementDiscount', 'treasuryAccountId',
           'treasuryAccountName', 'accountId', 'accountName', 'linkedInvoiceId',
           'category', 'notes', 'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'number', 'type', 'date', 'amount', 'treasuryAccountId',
+          'id', 'number', 'type', 'date', 'amount', 'settlementDiscount', 'treasuryAccountId',
           'treasuryAccountName', 'accountId', 'accountName', 'linkedInvoiceId',
           'category', 'notes', 'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
@@ -271,6 +272,7 @@ service cloud.firestore {
         data.type in ['receipt', 'payment'] &&
         isValidNonEmptyStr(data.date, 20) &&
         data.amount is number &&
+        data.settlementDiscount is number &&
         isValidStr(data.treasuryAccountId, 128) &&
         isValidStr(data.treasuryAccountName, 100) &&
         isValidStr(data.accountId, 128) &&
@@ -670,7 +672,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'number', 'type', 'date', 'amount', 'treasuryAccountId',
+            'number', 'type', 'date', 'amount', 'settlementDiscount', 'treasuryAccountId',
             'treasuryAccountName', 'accountId', 'accountName', 'linkedInvoiceId',
             'category', 'notes', 'updatedAt'
           ]);

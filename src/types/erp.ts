@@ -134,6 +134,8 @@ export interface InvoiceDocument {
   taxAmount: number;
   netTotal: number;
   paidAmount: number;
+  /** خصم مسموح به/مكتسب عند التحصيل أو السداد (لا يدخل الخزينة) */
+  settlementDiscountTotal?: number;
   remainingAmount: number;
   notes: string;
   convertedToSaleId?: string;
@@ -148,6 +150,8 @@ export interface TreasuryVoucher {
   type: VoucherType;
   date: string;
   amount: number;
+  /** خصم مسموح به/مكتسب: يُخصم من رصيد الحساب دون حركة نقدية في الخزينة */
+  settlementDiscount?: number;
   treasuryAccountId?: string;
   treasuryAccountName?: string;
   accountId?: string;
