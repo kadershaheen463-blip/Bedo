@@ -69,7 +69,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="تثبيت برنامج شاهين"
+          aria-label="تثبيت برنامج صقر"
         >
           <div className="w-full max-w-md bg-white dark:bg-zinc-900 text-slate-900 dark:text-white border border-black/15 dark:border-white/15 p-6 space-y-4">
             <div className="flex items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
@@ -79,7 +79,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
                 ) : (
                   <Laptop className="w-5 h-5 text-[#1E3A8A]" />
                 )}
-                <span>تثبيت برنامج شاهين على جهازك</span>
+                <span>تثبيت برنامج صقر على جهازك</span>
               </div>
               <button
                 type="button"
@@ -146,7 +146,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
                       افتح الرابط المنشور في متصفح <strong>Google Chrome</strong> أو <strong>Microsoft Edge</strong>.
                     </li>
                     <li>
-                      اضغط أيقونة التثبيت في شريط العنوان بالأعلى (أو من القائمة ⋮ ← <strong>تثبيت شاهين لإدارة الأعمال</strong>).
+                      اضغط أيقونة التثبيت في شريط العنوان بالأعلى (أو من القائمة ⋮ ← <strong>تثبيت صقر لإدارة الأعمال</strong>).
                     </li>
                     <li>
                       سيُضاف البرنامج بأيقونة مستقلة على سطح المكتب ويعمل في نافذة برنامج منفصلة وبدون إنترنت.

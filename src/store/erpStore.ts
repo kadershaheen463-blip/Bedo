@@ -754,8 +754,8 @@ export function createSeedDatabase(): ErpDatabase {
   ];
 
   const settings: CompanySettings = {
-    companyName: 'شاهين',
-    licensedTo: 'شاهين',
+    companyName: 'صقر',
+    licensedTo: 'صقر',
     userName: 'مدير النظام',
     activeUserId: 'usr_admin',
     currency: 'ج.م',
@@ -808,10 +808,10 @@ export function loadDatabase(workspaceId?: string): ErpDatabase {
     const mergedSettings = { ...fallback.settings, ...(parsed.settings ?? {}) };
     if (storageKey === STORAGE_KEY) {
       if (mergedSettings.companyName === 'اسم المشروع') {
-        mergedSettings.companyName = 'شاهين';
+        mergedSettings.companyName = 'صقر';
       }
       if (mergedSettings.licensedTo === 'JUSTAGAIN') {
-        mergedSettings.licensedTo = 'شاهين';
+        mergedSettings.licensedTo = 'صقر';
       }
     }
     const treasuryAccounts = parsed.treasuryAccounts?.length

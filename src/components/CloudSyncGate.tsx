@@ -362,7 +362,7 @@ export function CloudSyncGate({
                 <SahlBrandIcon className="w-8 h-8" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-white">شاهين لإدارة الأعمال — النسخة السحابية</h1>
+                <h1 className="text-xl font-bold text-white">صقر لإدارة الأعمال — النسخة السحابية</h1>
                 <p className="text-xs text-zinc-400 mt-0.5">
                   نظام محاسبة ومخازن وفواتير معزول لكل شركة مع مزامنة فورية بين الكمبيوتر والهاتف
                 </p>
@@ -579,7 +579,7 @@ export function CloudSyncGate({
                 supportConfig.whatsappPhone,
                 isSuspended
                   ? `السلام عليكم، أرجو المساعدة في إعادة تفعيل ترخيص ${activeLicense?.code || activeWorkspaceId} (${firebaseUser.email || ''}).`
-                  : `السلام عليكم، أرغب في تجديد اشتراك نظام شاهين للترخيص ${activeLicense?.code || activeWorkspaceId} (${firebaseUser.email || ''}).`
+                  : `السلام عليكم، أرغب في تجديد اشتراك نظام صقر للترخيص ${activeLicense?.code || activeWorkspaceId} (${firebaseUser.email || ''}).`
               )}
               target="_blank"
               rel="noopener noreferrer"
@@ -606,7 +606,7 @@ export function CloudSyncGate({
             <div className="flex items-center gap-3">
               <Database className="w-7 h-7 text-[#E5C558]" />
               <div>
-                <h2 className="text-lg font-bold">تهيئة قاعدة بيانات شاهين الرئيسية</h2>
+                <h2 className="text-lg font-bold">تهيئة قاعدة بيانات صقر الرئيسية</h2>
                 <p className="text-xs text-zinc-400">الحساب المتصل: {firebaseUser.email}</p>
               </div>
             </div>
@@ -680,7 +680,7 @@ export function CloudSyncGate({
                 <SahlBrandIcon className="w-6 h-6" />
               </div>
               <div>
-                <h2 className="text-base font-bold">مرحباً بك في شاهين لإدارة الأعمال</h2>
+                <h2 className="text-base font-bold">مرحباً بك في صقر لإدارة الأعمال</h2>
                 <p className="text-xs text-zinc-400">{firebaseUser.email}</p>
               </div>
             </div>
@@ -903,7 +903,7 @@ export function CloudSyncGate({
               تم إرسال طلب الانضمام بنجاح
             </div>
             <p className="text-xs text-zinc-300 leading-relaxed">
-              في انتظار موافقة مدير الشركة من شاشة «إعداد شاهين &gt; المزامنة السحابية والأجهزة
+              في انتظار موافقة مدير الشركة من شاشة «إعداد صقر &gt; المزامنة السحابية والأجهزة
               المتصلة». بمجرد الموافقة سيفتح البرنامج تلقائياً دون الحاجة لتحديث الصفحة.
             </p>
           </div>
