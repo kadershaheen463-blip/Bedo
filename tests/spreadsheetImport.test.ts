@@ -5,6 +5,7 @@ import {
   parseInventoryRows,
   parsePriceLineRows,
   parseSmartNumber,
+  readSpreadsheetRows,
 } from '../src/lib/spreadsheetImport';
 
 test('normalizeDigits converts Arabic-Indic and Eastern digits', () => {
@@ -95,4 +96,14 @@ test('parsePriceLineRows headerless positional columns', () => {
   assert.deepEqual(rows[0], { key: 'A1', qty: 3, price: 150, discountPercent: 10 });
   assert.deepEqual(rows[1], { key: 'A2', qty: 1, price: undefined, discountPercent: undefined });
   assert.deepEqual(parsePriceLineRows([]), []);
+});
+
+test('readSpreadsheetRows reads CSV text without the Excel parser path', async () => {
+  const file = new File(['الكود,اسم الصنف,السعر\nA1,"صنف, خاص",250\n'], 'items.csv', {
+    type: 'text/csv',
+  });
+  assert.deepEqual(await readSpreadsheetRows(file), [
+    ['الكود', 'اسم الصنف', 'السعر'],
+    ['A1', 'صنف, خاص', '250'],
+  ]);
 });

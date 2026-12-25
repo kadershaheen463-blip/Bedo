@@ -49,9 +49,27 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          // The Excel parser is ~418 kB and only needed for binary
+          // spreadsheet import/export. Keep it out of the install-time
+          // precache; the runtime rule below caches it after first real use.
+          globIgnores: ['**/assets/xlsx-*.js'],
           navigateFallbackDenylist: [/^\/__\/auth/],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/xlsx-[^/]+\.js$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'excel-parser-cache',
+                expiration: {
+                  maxEntries: 2,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
