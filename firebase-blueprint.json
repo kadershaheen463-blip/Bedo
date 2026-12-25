@@ -356,7 +356,7 @@
       "type": "object",
       "properties": {
         "code": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
-        "plan": { "type": "string", "enum": ["monthly", "yearly", "lifetime"], "maxLength": 20 },
+        "plan": { "type": "string", "enum": ["trial", "monthly", "yearly", "lifetime"], "maxLength": 20 },
         "status": { "type": "string", "enum": ["unused", "active", "suspended"], "maxLength": 20 },
         "customerName": { "type": "string", "maxLength": 120 },
         "maxDevices": { "type": "number" },

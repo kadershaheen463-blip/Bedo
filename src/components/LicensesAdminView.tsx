@@ -184,7 +184,7 @@ export function LicensesAdminView({
   function copyWhatsAppMessage(lic: LicenseRecord) {
     const appUrl = window.location.origin;
     const expiryText =
-      lic.plan === 'lifetime' || !lic.expiresAt ? 'مدى الحياة' : `حتى تاريخ ${lic.expiresAt}`;
+      lic.plan === 'lifetime' || !lic.expiresAt ? 'مدى الحياة' : `${lic.plan === 'trial' ? 'تجربة مجانية حتى' : 'حتى تاريخ'} ${lic.expiresAt}`;
     const msg = [
       'تم إصدار ترخيصك لتشغيل نظام صقر لإدارة الأعمال:',
       lic.customerName ? `الجهة: ${lic.customerName}` : '',
@@ -368,15 +368,15 @@ export function LicensesAdminView({
         <div className="md:col-span-12 grid grid-cols-2 md:grid-cols-4 gap-3 border-t border-black/10 dark:border-white/10 pt-3">
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">سعر الشهري (30 يوم)</label>
-            <input type="number" min="0" step="0.01" value={pricing.monthlyPrice || ''} onChange={(e) => setPricing({ ...pricing, monthlyPrice: Number(e.target.value) || 0 })} placeholder="مثال: 299" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
+            <input type="number" min="0" step="0.01" value={pricing.monthlyPrice || ''} onChange={(e) => setPricing({ ...pricing, monthlyPrice: Number(e.target.value) || 0 })} placeholder="مثال: 199" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">سعر السنوي (365 يوم)</label>
-            <input type="number" min="0" step="0.01" value={pricing.yearlyPrice || ''} onChange={(e) => setPricing({ ...pricing, yearlyPrice: Number(e.target.value) || 0 })} placeholder="مثال: 2990" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
+            <input type="number" min="0" step="0.01" value={pricing.yearlyPrice || ''} onChange={(e) => setPricing({ ...pricing, yearlyPrice: Number(e.target.value) || 0 })} placeholder="مثال: 1990" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">سعر مدى الحياة</label>
-            <input type="number" min="0" step="0.01" value={pricing.lifetimePrice || ''} onChange={(e) => setPricing({ ...pricing, lifetimePrice: Number(e.target.value) || 0 })} placeholder="اختياري" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
+            <input type="number" min="0" step="0.01" value={pricing.lifetimePrice || ''} onChange={(e) => setPricing({ ...pricing, lifetimePrice: Number(e.target.value) || 0 })} placeholder="مثال: 5990" className="w-full px-3 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1">العملة</label>
@@ -678,11 +678,11 @@ export function LicensesAdminView({
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => void handleExtend(lic, lic.plan === 'monthly' ? 30 : 365)}
-                                title={lic.plan === 'monthly' ? 'تجديد +30 يوم' : 'تجديد +365 يوم'}
+                                onClick={() => void handleExtend(lic, lic.plan === 'trial' ? 10 : lic.plan === 'monthly' ? 30 : 365)}
+                                title={lic.plan === 'trial' ? 'تمديد التجربة +10 أيام' : lic.plan === 'monthly' ? 'تجديد +30 يوم' : 'تجديد +365 يوم'}
                                 className="px-2 py-1 text-[10px] font-bold bg-[#A16207]/15 text-[#A16207] hover:bg-[#A16207]/25 cursor-pointer disabled:opacity-40"
                               >
-                                +{lic.plan === 'monthly' ? '30ي' : '1س'}
+                                +{lic.plan === 'trial' ? '10ي' : lic.plan === 'monthly' ? '30ي' : '1س'}
                               </button>
                             )}
                             {lic.plan !== 'lifetime' && (
