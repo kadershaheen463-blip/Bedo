@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Coins,
+  Edit3,
   Plus,
   Printer,
   Search,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  applyVoucherEdit,
   computeTreasuryAccountBalance,
   computeTreasuryBalance,
   exportToCsv,
@@ -18,31 +20,35 @@ import {
   getNextDocNumber,
   getSearchMatchRank,
   normalizeSearchText,
+  parseDecimalInput,
   todayISO,
   uid,
+  VoucherEditInput,
 } from '../store/erpStore';
 import { ErpDatabase, TreasuryAccount, TreasuryVoucher, VoucherType } from '../types/erp';
+import { EditVoucherModal } from './EditVoucherModal';
 import { SearchableAccountSelect } from './SearchableAccountSelect';
-import { calcVoucherTotals, filterVouchers } from '../lib/treasury';
-import { deleteVoucherFromDb, remainingAsDiscount, round2, voucherDiscount } from '../lib/settlement';
-import { VoucherEditModal } from './VoucherEditModal';
 
 interface TreasuryViewProps {
   db: ErpDatabase;
   initialVoucherType?: VoucherType;
+  initialFilterType?: 'all' | VoucherType;
+  isRestricted?: boolean;
   onUpdateDb: (updater: (prev: ErpDatabase) => ErpDatabase) => void;
 }
 
 export function TreasuryView({
   db,
   initialVoucherType = 'receipt',
+  initialFilterType = 'all',
+  isRestricted = false,
   onUpdateDb,
 }: TreasuryViewProps) {
-  const [voucherType, setVoucherType] = useState<VoucherType>(initialVoucherType);
+  const effectiveInitialType: VoucherType = isRestricted ? 'receipt' : initialVoucherType;
+  const [voucherType, setVoucherType] = useState<VoucherType>(effectiveInitialType);
   const [date, setDate] = useState(todayISO());
   const [amount, setAmount] = useState('');
-  const [discount, setDiscount] = useState('0');
-  const [editVoucher, setEditVoucher] = useState<TreasuryVoucher | null>(null);
+  const [discountAmount, setDiscountAmount] = useState('0');
   const [treasuryAccountId, setTreasuryAccountId] = useState(
     db.treasuryAccounts[0]?.id || 'trs_cash'
   );
@@ -51,7 +57,9 @@ export function TreasuryView({
     initialVoucherType === 'receipt' ? 'تحصيل من عميل' : 'مصروفات تشغيل'
   );
   const [notes, setNotes] = useState('');
-  const [filterType, setFilterType] = useState<'all' | VoucherType>('all');
+  const [filterType, setFilterType] = useState<'all' | VoucherType>(
+    isRestricted ? 'receipt' : initialFilterType
+  );
   const [filterTreasury, setFilterTreasury] = useState('all');
   const [voucherSearch, setVoucherSearch] = useState('');
   const [rangeFrom, setRangeFrom] = useState('');
@@ -69,37 +77,76 @@ export function TreasuryView({
   const [transferTo, setTransferTo] = useState(db.treasuryAccounts[1]?.id || '');
   const [transferAmt, setTransferAmt] = useState('');
   const [confirmDeleteVoucher, setConfirmDeleteVoucher] = useState<TreasuryVoucher | null>(null);
+  const [editingVoucher, setEditingVoucher] = useState<TreasuryVoucher | null>(null);
   const [printVoucher, setPrintVoucher] = useState<TreasuryVoucher | null>(null);
 
   const totalBalance = useMemo(() => computeTreasuryBalance(db), [db]);
 
-  const filteredVouchers = useMemo(
-    () =>
-      filterVouchers(
-        db.vouchers,
-        { filterType, filterTreasury, search: voucherSearch, rangeFrom, rangeTo },
-        { normalize: normalizeSearchText, rank: getSearchMatchRank }
-      ),
-    [db.vouchers, filterType, filterTreasury, voucherSearch, rangeFrom, rangeTo]
-  );
+  const filteredVouchers = useMemo(() => {
+    const q = normalizeSearchText(voucherSearch);
+    const base = db.vouchers.filter((v) => {
+      if (isRestricted && v.type !== 'receipt') return false;
+      if (filterType !== 'all' && v.type !== filterType) return false;
+      if (filterTreasury !== 'all' && (v.treasuryAccountId || 'trs_cash') !== filterTreasury) {
+        return false;
+      }
+      if (rangeFrom && v.date < rangeFrom) return false;
+      if (rangeTo && v.date > rangeTo) return false;
+      return true;
+    });
+    if (!q) return base;
+    return base
+      .map((v) => ({
+        v,
+        rank: getSearchMatchRank(q, v.accountName || v.category, [
+          v.number,
+          v.date,
+          v.category,
+          v.notes,
+          v.treasuryAccountName,
+        ]),
+      }))
+      .filter((entry) => entry.rank !== -1)
+      .sort((a, b) => a.rank - b.rank)
+      .map((entry) => entry.v);
+  }, [db.vouchers, filterType, filterTreasury, isRestricted, voucherSearch, rangeFrom, rangeTo]);
 
-  const filteredTotals = useMemo(() => calcVoucherTotals(filteredVouchers), [filteredVouchers]);
+  const filteredTotals = useMemo(() => {
+    let receipts = 0;
+    let payments = 0;
+    for (const v of filteredVouchers) {
+      if (v.type === 'receipt') receipts += v.amount;
+      else payments += v.amount;
+    }
+    return { receipts, payments, net: receipts - payments };
+  }, [filteredVouchers]);
 
   function switchVoucherType(next: VoucherType) {
+    if (isRestricted && next !== 'receipt') return;
     setVoucherType(next);
     setAccountId('');
+    setDiscountAmount('0');
     setCategory(next === 'receipt' ? 'تحصيل من عميل' : 'مصروفات تشغيل');
   }
 
   function handleCreateVoucher(e: React.FormEvent) {
     e.preventDefault();
-    const amt = Math.max(0, round2(Number(amount) || 0));
-    const disc = accountId ? Math.max(0, round2(Number(discount) || 0)) : 0;
-    if (amt + disc <= 0) return;
-
     const linkedAccount = db.accounts.find((a) => a.id === accountId);
+    const amt = Math.max(0, Math.round(((parseDecimalInput(amount) ?? 0) * 100)) / 100);
+    const disc = linkedAccount
+      ? Math.max(0, Math.round(((parseDecimalInput(discountAmount) ?? 0) * 100)) / 100)
+      : 0;
+    const totalSettled = Math.round((amt + disc) * 100) / 100;
+    if (totalSettled <= 0) return;
+
     const trsAcc =
       db.treasuryAccounts.find((t) => t.id === treasuryAccountId) || db.treasuryAccounts[0];
+    const discLabel = voucherType === 'receipt' ? 'خصم مسموح به' : 'خصم مكتسب';
+    const baseNote = notes.trim();
+    const fullNote =
+      disc > 0 && !baseNote.includes('خصم')
+        ? `${baseNote ? `${baseNote} ` : ''}(${discLabel}: ${formatMoney(disc, db.settings.currency)})`
+        : baseNote;
 
     onUpdateDb((prev) => {
       const num = getNextDocNumber(
@@ -113,13 +160,19 @@ export function TreasuryView({
         type: voucherType,
         date,
         amount: amt,
-        settlementDiscount: disc,
+        discountAmount: disc > 0 ? disc : undefined,
         treasuryAccountId: trsAcc?.id,
         treasuryAccountName: trsAcc?.name,
         accountId: linkedAccount?.id,
         accountName: linkedAccount?.name,
-        category: category.trim() || (voucherType === 'receipt' ? 'إيراد نقدي' : 'مصروف نقدي'),
-        notes: notes.trim(),
+        category:
+          category.trim() ||
+          (amt > 0
+            ? voucherType === 'receipt'
+              ? 'إيراد نقدي'
+              : 'مصروف نقدي'
+            : discLabel),
+        notes: fullNote,
         createdAt: todayISO(),
       };
 
@@ -129,12 +182,18 @@ export function TreasuryView({
             if (voucherType === 'receipt') {
               return {
                 ...acc,
-                balance: round2(acc.type === 'customer' ? acc.balance - amt - disc : acc.balance + amt + disc),
+                balance:
+                  acc.type === 'customer'
+                    ? Math.round((acc.balance - totalSettled) * 100) / 100
+                    : Math.round((acc.balance + totalSettled) * 100) / 100,
               };
             }
             return {
               ...acc,
-              balance: round2(acc.type === 'supplier' ? acc.balance - amt - disc : acc.balance + amt + disc),
+              balance:
+                acc.type === 'supplier'
+                  ? Math.round((acc.balance - totalSettled) * 100) / 100
+                  : Math.round((acc.balance + totalSettled) * 100) / 100,
             };
           })
         : prev.accounts;
@@ -147,18 +206,68 @@ export function TreasuryView({
     });
 
     setAmount('');
-    setDiscount('0');
+    setDiscountAmount('0');
     setNotes('');
     setFeedback(
-      voucherType === 'receipt'
-        ? 'تم تسجيل سند القبض وتحديث رصيد الخزينة والحساب بنجاح.'
-        : 'تم تسجيل سند الصرف وخصم المبلغ من الخزينة بنجاح.'
+      disc > 0
+        ? voucherType === 'receipt'
+          ? `تم تسجيل سند القبض (${formatMoney(amt, db.settings.currency)}) + ${discLabel} (${formatMoney(disc, db.settings.currency)}) وتحديث الحساب بنجاح.`
+          : `تم تسجيل سند الصرف (${formatMoney(amt, db.settings.currency)}) + ${discLabel} (${formatMoney(disc, db.settings.currency)}) وتحديث الحساب بنجاح.`
+        : voucherType === 'receipt'
+          ? 'تم تسجيل سند القبض وتحديث رصيد الخزينة والحساب بنجاح.'
+          : 'تم تسجيل سند الصرف وخصم المبلغ من الخزينة بنجاح.'
     );
     setTimeout(() => setFeedback(''), 3500);
   }
 
   function handleDeleteVoucher(v: TreasuryVoucher) {
-    onUpdateDb((prev) => deleteVoucherFromDb(prev, v.id));
+    const disc = Math.max(0, v.discountAmount || 0);
+    const totalSettled = Math.round((v.amount + disc) * 100) / 100;
+    onUpdateDb((prev) => {
+      const nextAccounts = v.accountId
+        ? prev.accounts.map((acc) => {
+            if (acc.id !== v.accountId) return acc;
+            if (v.type === 'receipt') {
+              return {
+                ...acc,
+                balance:
+                  acc.type === 'customer'
+                    ? Math.round((acc.balance + totalSettled) * 100) / 100
+                    : Math.round((acc.balance - totalSettled) * 100) / 100,
+              };
+            }
+            return {
+              ...acc,
+              balance:
+                acc.type === 'supplier'
+                  ? Math.round((acc.balance + totalSettled) * 100) / 100
+                  : Math.round((acc.balance - totalSettled) * 100) / 100,
+            };
+          })
+        : prev.accounts;
+      const nextInvoices = v.linkedInvoiceId
+        ? prev.invoices.map((inv) => {
+            if (inv.id !== v.linkedInvoiceId) return inv;
+            const nextDiscountTotal = Math.max(0, Math.round((inv.discountTotal - disc) * 100) / 100);
+            const nextNetTotal = Math.round((inv.netTotal + disc) * 100) / 100;
+            const nextPaid = Math.max(0, Math.round((inv.paidAmount - v.amount) * 100) / 100);
+            const nextRem = Math.max(0, Math.round((nextNetTotal - nextPaid) * 100) / 100);
+            return {
+              ...inv,
+              discountTotal: nextDiscountTotal,
+              netTotal: nextNetTotal,
+              paidAmount: nextPaid,
+              remainingAmount: nextRem,
+            };
+          })
+        : prev.invoices;
+      return {
+        ...prev,
+        vouchers: prev.vouchers.filter((item) => item.id !== v.id),
+        accounts: nextAccounts,
+        invoices: nextInvoices,
+      };
+    });
     setConfirmDeleteVoucher(null);
   }
 
@@ -232,89 +341,98 @@ export function TreasuryView({
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
-      {/* Multi-Cashbox Summary Strip */}
-      <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-4 space-y-3 no-print">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-xs text-slate-500 dark:text-zinc-400">
-              إجمالي السيولة النقدية (كافة الخزائن والمحافظ والبنوك)
-            </div>
-            <div className="text-2xl font-bold font-mono-num text-[#1E3A8A] mt-0.5">
-              {formatMoney(totalBalance, db.settings.currency)}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsTransferOpen(true)}
-              className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              تحويل بين الخزائن
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsAddBoxOpen(true)}
-              className="px-3 py-2 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              إضافة خزينة / محفظة
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-black/10 dark:border-white/10">
-          {db.treasuryAccounts.map((trs) => {
-            const bal = computeTreasuryAccountBalance(db, trs.id);
-            const kindLabel =
-              trs.kind === 'cash' ? 'نقدي' : trs.kind === 'wallet' ? 'محفظة' : 'بنك / فيزا';
-            return (
-              <div
-                key={trs.id}
-                className="p-3 bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 flex items-center justify-between"
-              >
-                <div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">{trs.name}</div>
-                  <div className="text-[11px] text-slate-500 dark:text-zinc-400">{kindLabel}</div>
-                </div>
-                <div className="text-sm font-bold font-mono-num text-emerald-700 dark:text-emerald-400">
-                  {formatMoney(bal, db.settings.currency)}
-                </div>
+      {/* Multi-Cashbox Summary Strip (hidden for restricted cashier role) */}
+      {!isRestricted && (
+        <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-4 space-y-3 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs text-slate-500 dark:text-zinc-400">
+                إجمالي السيولة النقدية (كافة الخزائن والمحافظ والبنوك)
               </div>
-            );
-          })}
+              <div className="text-2xl font-bold font-mono-num text-[#17B34B] mt-0.5">
+                {formatMoney(totalBalance, db.settings.currency)}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsTransferOpen(true)}
+                className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                تحويل بين الخزائن
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsAddBoxOpen(true)}
+                className="px-3 py-2 text-xs font-semibold bg-[#17B34B] text-white inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                إضافة خزينة / محفظة
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-black/10 dark:border-white/10">
+            {db.treasuryAccounts.map((trs) => {
+              const bal = computeTreasuryAccountBalance(db, trs.id);
+              const kindLabel =
+                trs.kind === 'cash' ? 'نقدي' : trs.kind === 'wallet' ? 'محفظة' : 'بنك / فيزا';
+              return (
+                <div
+                  key={trs.id}
+                  className="p-3 bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 flex items-center justify-between"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">{trs.name}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-zinc-400">{kindLabel}</div>
+                  </div>
+                  <div className="text-sm font-bold font-mono-num text-emerald-700 dark:text-emerald-400">
+                    {formatMoney(bal, db.settings.currency)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Split: Voucher Form + Ledger */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start no-print">
         <div className="lg:col-span-4 bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => switchVoucherType('receipt')}
-              className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                voucherType === 'receipt'
-                  ? 'bg-[#274690] text-white'
-                  : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300'
-              }`}
-            >
+          {isRestricted ? (
+            <div className="py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 w-full bg-[#19C463] text-white">
               <ArrowDownLeft className="w-4 h-4" />
-              سند قبض (إيداع)
-            </button>
-            <button
-              type="button"
-              onClick={() => switchVoucherType('payment')}
-              className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                voucherType === 'payment'
-                  ? 'bg-[#F25C69] text-white'
-                  : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300'
-              }`}
-            >
-              <ArrowUpRight className="w-4 h-4" />
-              سند صرف (سحب)
-            </button>
-          </div>
+              سند قبض (تحصيل من عميل)
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => switchVoucherType('receipt')}
+                className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  voucherType === 'receipt'
+                    ? 'bg-[#19C463] text-white'
+                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300'
+                }`}
+              >
+                <ArrowDownLeft className="w-4 h-4" />
+                سند قبض (إيداع)
+              </button>
+              <button
+                type="button"
+                onClick={() => switchVoucherType('payment')}
+                className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  voucherType === 'payment'
+                    ? 'bg-[#F25C69] text-white'
+                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300'
+                }`}
+              >
+                <ArrowUpRight className="w-4 h-4" />
+                سند صرف (سحب)
+              </button>
+            </div>
+          )}
 
           <form onSubmit={handleCreateVoucher} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -332,17 +450,17 @@ export function TreasuryView({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
-                  المبلغ ({db.settings.currency})
+                  المبلغ النقدي ({db.settings.currency})
                 </label>
                 <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
                   className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
-                  required
+                  required={!accountId}
                 />
               </div>
             </div>
@@ -369,9 +487,14 @@ export function TreasuryView({
                 ربط بحساب عميل/مورد (اختياري)
               </label>
               <SearchableAccountSelect
-                accounts={db.accounts.filter((a) => a.id !== 'acc_cash_cust')}
+                accounts={db.accounts.filter(
+                  (a) => a.id !== 'acc_cash_cust' && (!isRestricted || a.type === 'customer')
+                )}
                 value={accountId}
-                onChange={setAccountId}
+                onChange={(nextId) => {
+                  setAccountId(nextId);
+                  if (!nextId) setDiscountAmount('0');
+                }}
                 allowEmpty
                 emptyLabel="بدون حساب (مصروف / إيراد عام)"
                 placeholder="اكتب أول حرف من اسم العميل أو المورد..."
@@ -383,12 +506,32 @@ export function TreasuryView({
 
             {accountId && (
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">خصم مسموح به/مكتسب</label>
-                  <button type="button" onClick={() => { const acc = db.accounts.find((a) => a.id === accountId); if (acc) setDiscount(String(remainingAsDiscount(Math.max(0, acc.balance), Number(amount) || 0))); }} className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer">الباقي خصم</button>
-                </div>
-                <input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white" />
-                <p className="text-[11px] text-slate-500 mt-1">الخصم من رصيد الحساب فقط، والنقدي وحده يتحرك في الخزينة.</p>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                  {voucherType === 'receipt'
+                    ? 'خصم مع التحصيل / خصم مسموح به (اختياري)'
+                    : 'خصم مع السداد / خصم مكتسب (اختياري)'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
+                  value={discountAmount}
+                  onChange={(e) => setDiscountAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-amber-500/40 text-amber-700 dark:text-amber-400"
+                />
+                {Math.max(0, parseDecimalInput(discountAmount) ?? 0) > 0 && (
+                  <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 font-mono-num">
+                    إجمالي المخصوم من الحساب:{' '}
+                    <strong className="text-emerald-700 dark:text-emerald-400">
+                      {formatMoney(
+                        Math.max(0, parseDecimalInput(amount) ?? 0) +
+                          Math.max(0, parseDecimalInput(discountAmount) ?? 0),
+                        db.settings.currency
+                      )}
+                    </strong>
+                  </div>
+                )}
               </div>
             )}
 
@@ -421,7 +564,7 @@ export function TreasuryView({
               type="submit"
               className={`w-full py-2.5 text-sm font-bold text-white transition-colors cursor-pointer ${
                 voucherType === 'receipt'
-                  ? 'bg-[#274690] hover:bg-[#1E3A8A]'
+                  ? 'bg-[#19C463] hover:bg-[#15ad57]'
                   : 'bg-[#F25C69] hover:bg-[#df4b58]'
               }`}
             >
@@ -441,7 +584,7 @@ export function TreasuryView({
           <div className="p-4 border-b border-black/10 dark:border-white/10 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                دفتر حركة الخزينة
+                {isRestricted ? 'سندات القبض المسجلة' : 'دفتر حركة الخزينة'}
               </h3>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -456,43 +599,47 @@ export function TreasuryView({
                     </option>
                   ))}
                 </select>
-                <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1">
-                  {(['all', 'receipt', 'payment'] as const).map((k) => (
+                {!isRestricted && (
+                  <>
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1">
+                      {(['all', 'receipt', 'payment'] as const).map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setFilterType(k)}
+                          className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
+                            filterType === k
+                              ? 'bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm'
+                              : 'text-slate-600 dark:text-zinc-400'
+                          }`}
+                        >
+                          {k === 'all' ? 'الكل' : k === 'receipt' ? 'قبض' : 'صرف'}
+                        </button>
+                      ))}
+                    </div>
                     <button
-                      key={k}
                       type="button"
-                      onClick={() => setFilterType(k)}
-                      className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
-                        filterType === k
-                          ? 'bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm'
-                          : 'text-slate-600 dark:text-zinc-400'
-                      }`}
+                      onClick={() =>
+                        exportToCsv(
+                          `shaheen-treasury-${todayISO()}.csv`,
+                          ['رقم السند', 'التاريخ', 'النوع', 'الخزينة', 'البند', 'الحساب', 'المبلغ'],
+                          filteredVouchers.map((v) => [
+                            v.number,
+                            v.date,
+                            v.type === 'receipt' ? 'قبض' : 'صرف',
+                            v.treasuryAccountName || 'الخزينة الرئيسية',
+                            v.category,
+                            v.accountName || '-',
+                            v.amount,
+                          ])
+                        )
+                      }
+                      className="px-2.5 py-1.5 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-700 dark:text-zinc-200 cursor-pointer"
                     >
-                      {k === 'all' ? 'الكل' : k === 'receipt' ? 'قبض' : 'صرف'}
+                      CSV
                     </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportToCsv(
-                      `shaheen-treasury-${todayISO()}.csv`,
-                      ['رقم السند', 'التاريخ', 'النوع', 'الخزينة', 'البند', 'الحساب', 'المبلغ'],
-                      filteredVouchers.map((v) => [
-                        v.number,
-                        v.date,
-                        v.type === 'receipt' ? 'قبض' : 'صرف',
-                        v.treasuryAccountName || 'الخزينة الرئيسية',
-                        v.category,
-                        v.accountName || '-',
-                        v.amount,
-                      ])
-                    )
-                  }
-                  className="px-2.5 py-1.5 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-700 dark:text-zinc-200 cursor-pointer"
-                >
-                  CSV
-                </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -568,24 +715,28 @@ export function TreasuryView({
                   {formatMoney(filteredTotals.receipts, db.settings.currency)}
                 </strong>
               </span>
-              <span>
-                مصروفات:{' '}
-                <strong className="font-mono-num text-rose-700 dark:text-rose-400">
-                  {formatMoney(filteredTotals.payments, db.settings.currency)}
-                </strong>
-              </span>
-              <span>
-                الصافي:{' '}
-                <strong
-                  className={`font-mono-num ${
-                    filteredTotals.net >= 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-rose-700 dark:text-rose-400'
-                  }`}
-                >
-                  {formatMoney(filteredTotals.net, db.settings.currency)}
-                </strong>
-              </span>
+              {!isRestricted && (
+                <>
+                  <span>
+                    مصروفات:{' '}
+                    <strong className="font-mono-num text-rose-700 dark:text-rose-400">
+                      {formatMoney(filteredTotals.payments, db.settings.currency)}
+                    </strong>
+                  </span>
+                  <span>
+                    الصافي:{' '}
+                    <strong
+                      className={`font-mono-num ${
+                        filteredTotals.net >= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {formatMoney(filteredTotals.net, db.settings.currency)}
+                    </strong>
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -637,15 +788,18 @@ export function TreasuryView({
                             : 'text-rose-700 dark:text-rose-400'
                         }`}
                       >
-                        {v.type === 'receipt' ? '+' : '-'}
-                        {formatMoney(v.amount, db.settings.currency)}
-                        {voucherDiscount(v) > 0 && (
-                          <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">خصم {formatMoney(voucherDiscount(v), db.settings.currency)}</div>
+                        <div>
+                          {v.type === 'receipt' ? '+' : '-'}
+                          {formatMoney(v.amount, db.settings.currency)}
+                        </div>
+                        {(v.discountAmount || 0) > 0 && (
+                          <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 mt-0.5">
+                            خصم: {formatMoney(v.discountAmount || 0, db.settings.currency)}
+                          </div>
                         )}
                       </td>
                       <td className="py-2.5 px-4 text-center">
                         <div className="inline-flex items-center gap-1">
-                          <button type="button" onClick={() => setEditVoucher(v)} title="تعديل / إرجاع" className="px-2 py-1 text-[11px] font-bold border border-[#1E3A8A] text-[#1E3A8A] dark:text-amber-400 cursor-pointer whitespace-nowrap">تعديل / إرجاع</button>
                           <button
                             type="button"
                             onClick={() => handlePrintVoucher(v)}
@@ -654,14 +808,26 @@ export function TreasuryView({
                           >
                             <Printer className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteVoucher(v)}
-                            title="حذف السند"
-                            className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {!isRestricted && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setEditingVoucher(v)}
+                                title="تعديل السند أو إرجاع مبلغ"
+                                className="p-1.5 text-slate-500 hover:text-[#00A8E8] cursor-pointer"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteVoucher(v)}
+                                title="حذف السند"
+                                className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -718,7 +884,7 @@ export function TreasuryView({
               />
               <button
                 type="submit"
-                className="w-full py-2 text-xs font-bold bg-[#1E3A8A] text-white cursor-pointer"
+                className="w-full py-2 text-xs font-bold bg-[#17B34B] text-white cursor-pointer"
               >
                 حفظ الخزينة
               </button>
@@ -786,7 +952,7 @@ export function TreasuryView({
               </div>
               <button
                 type="submit"
-                className="w-full py-2 text-xs font-bold bg-[#A16207] text-white cursor-pointer"
+                className="w-full py-2 text-xs font-bold bg-[#00A8E8] text-white cursor-pointer"
               >
                 تنفيذ التحويل
               </button>
@@ -826,7 +992,7 @@ export function TreasuryView({
             </div>
             <p className="text-xs leading-relaxed text-slate-700 dark:text-zinc-300 bg-rose-500/10 border border-rose-500/25 p-3">
               {confirmDeleteVoucher.linkedInvoiceId
-                ? 'تنبيه: هذا السند مرتبط بفاتورة مسجلة. حذفه سيؤثر على رصيد الخزينة والحساب دون تعديل المدفوع داخل الفاتورة نفسها (الأفضل تعديل الفاتورة مباشرة).'
+                ? 'سيتم حذف السند وعكس أثره (النقدي والخصم إن وجد) على رصيد الخزينة والحساب والفاتورة المرتبطة.'
                 : confirmDeleteVoucher.category === 'تحويل داخلي بين الخزائن'
                   ? 'تنبيه: هذا السند جزء من تحويل داخلي بين خزينتين. تأكد من حذف السند المقابل في الخزينة الأخرى للحفاظ على توازن الأرصدة.'
                   : 'سيتم حذف السند وعكس أثره على رصيد الخزينة والحساب المرتبط (إن وجد).'}
@@ -872,11 +1038,30 @@ export function TreasuryView({
 
           <div className="space-y-2 text-sm">
             <div className="flex justify-between border-b border-dotted border-gray-400 pb-1.5">
-              <span>المبلغ:</span>
+              <span>المبلغ النقدي:</span>
               <strong className="font-mono-num text-lg">
-                {formatMoney(printVoucher.amount, db.settings.currency)}{voucherDiscount(printVoucher) > 0 ? ` + خصم ${formatMoney(voucherDiscount(printVoucher), db.settings.currency)} (لا يدخل الخزينة)` : ''}
+                {formatMoney(printVoucher.amount, db.settings.currency)}
               </strong>
             </div>
+            {(printVoucher.discountAmount || 0) > 0 && (
+              <>
+                <div className="flex justify-between border-b border-dotted border-gray-400 pb-1.5">
+                  <span>{printVoucher.type === 'receipt' ? 'خصم مسموح به:' : 'خصم مكتسب:'}</span>
+                  <strong className="font-mono-num">
+                    {formatMoney(printVoucher.discountAmount || 0, db.settings.currency)}
+                  </strong>
+                </div>
+                <div className="flex justify-between border-b border-dotted border-gray-400 pb-1.5">
+                  <span>إجمالي التسوية:</span>
+                  <strong className="font-mono-num">
+                    {formatMoney(
+                      printVoucher.amount + (printVoucher.discountAmount || 0),
+                      db.settings.currency
+                    )}
+                  </strong>
+                </div>
+              </>
+            )}
             <div className="flex justify-between border-b border-dotted border-gray-400 pb-1.5">
               <span>الخزينة / الحساب المالي:</span>
               <strong>{printVoucher.treasuryAccountName || 'الخزينة الرئيسية'}</strong>
@@ -908,8 +1093,20 @@ export function TreasuryView({
         </div>
       )}
 
-      {editVoucher && (
-        <VoucherEditModal db={db} voucher={editVoucher} onUpdateDb={onUpdateDb} onClose={() => setEditVoucher(null)} />
+      {editingVoucher && (
+        <EditVoucherModal
+          voucher={editingVoucher}
+          db={db}
+          onClose={() => setEditingVoucher(null)}
+          onSave={(updates: VoucherEditInput) => {
+            onUpdateDb((prev) => applyVoucherEdit(prev, editingVoucher, updates));
+            setFeedback(
+              `تم تعديل السند رقم ${editingVoucher.number} وتحديث الخزينة والحساب بنجاح.`
+            );
+            setTimeout(() => setFeedback(''), 4000);
+            setEditingVoucher(null);
+          }}
+        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, Plus, Printer } from 'lucide-react';
-import { formatMoney, getNextDocNumber, todayISO, uid } from '../store/erpStore';
+import { CalendarClock, CheckCircle2, MessageCircle, Plus, Printer } from 'lucide-react';
+import { buildWhatsAppShareUrl, formatInstallmentWhatsAppMessage, formatMoney, getNextDocNumber, todayISO, uid } from '../store/erpStore';
 import { ErpDatabase, InstallmentEntry, InstallmentPlan, TreasuryVoucher } from '../types/erp';
 import { SearchableAccountSelect } from './SearchableAccountSelect';
 import { buildInstallmentEntries } from '../lib/finance';
@@ -158,6 +158,24 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
   }
 
   const todayStr = todayISO();
+  const nextWeekDate = new Date();
+  nextWeekDate.setDate(nextWeekDate.getDate() + 7);
+  const nextWeekStr = nextWeekDate.toISOString().slice(0, 10);
+
+  const dueSummary = useMemo(() => {
+    const overdue: { plan: InstallmentPlan; entry: InstallmentEntry }[] = [];
+    const dueToday: { plan: InstallmentPlan; entry: InstallmentEntry }[] = [];
+    const upcoming: { plan: InstallmentPlan; entry: InstallmentEntry }[] = [];
+    for (const plan of db.installmentPlans) {
+      for (const entry of plan.installments) {
+        if (entry.paid) continue;
+        if (entry.dueDate < todayStr) overdue.push({ plan, entry });
+        else if (entry.dueDate === todayStr) dueToday.push({ plan, entry });
+        else if (entry.dueDate <= nextWeekStr) upcoming.push({ plan, entry });
+      }
+    }
+    return { overdue, dueToday, upcoming };
+  }, [db.installmentPlans, todayStr, nextWeekStr]);
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
@@ -169,6 +187,44 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
           جدولة الأقساط ومتابعة مواعيد الاستحقاق مع ترحيل فوري لسندات القبض للخزينة أو المحفظة أو البنك المختار.
         </p>
       </div>
+
+      {(dueSummary.overdue.length > 0 || dueSummary.dueToday.length > 0 || dueSummary.upcoming.length > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 no-print">
+          <div className="bg-rose-500/10 border border-rose-500/30 p-3 space-y-1">
+            <div className="text-xs font-bold text-rose-700 dark:text-rose-400">
+              أقساط متأخرة ({dueSummary.overdue.length})
+            </div>
+            <div className="text-base font-bold font-mono-num text-rose-800 dark:text-rose-300">
+              {formatMoney(
+                dueSummary.overdue.reduce((s, x) => s + x.entry.amount, 0),
+                db.settings.currency
+              )}
+            </div>
+          </div>
+          <div className="bg-amber-500/10 border border-amber-500/30 p-3 space-y-1">
+            <div className="text-xs font-bold text-amber-800 dark:text-amber-300">
+              مستحق اليوم ({dueSummary.dueToday.length})
+            </div>
+            <div className="text-base font-bold font-mono-num text-amber-900 dark:text-amber-200">
+              {formatMoney(
+                dueSummary.dueToday.reduce((s, x) => s + x.entry.amount, 0),
+                db.settings.currency
+              )}
+            </div>
+          </div>
+          <div className="bg-sky-500/10 border border-sky-500/30 p-3 space-y-1">
+            <div className="text-xs font-bold text-sky-800 dark:text-sky-300">
+              خلال 7 أيام ({dueSummary.upcoming.length})
+            </div>
+            <div className="text-base font-bold font-mono-num text-sky-900 dark:text-sky-200">
+              {formatMoney(
+                dueSummary.upcoming.reduce((s, x) => s + x.entry.amount, 0),
+                db.settings.currency
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start no-print">
         {/* New Installment Plan Form */}
@@ -374,6 +430,28 @@ export function InstallmentsView({ db, onUpdateDb }: InstallmentsViewProps) {
                         <Printer className="w-3.5 h-3.5" />
                         طباعة الجدول
                       </button>
+                      {(() => {
+                        const cust = db.accounts.find((a) => a.id === plan.customerId);
+                        const waUrl = buildWhatsAppShareUrl(
+                          cust?.phone,
+                          formatInstallmentWhatsAppMessage(
+                            plan,
+                            db.settings.companyName,
+                            db.settings.currency
+                          )
+                        );
+                        return (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1.5 text-xs font-semibold bg-[#25D366] hover:bg-[#1fb858] text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            تذكير واتساب
+                          </a>
+                        );
+                      })()}
                       <div className="text-left">
                         <div className="text-xs text-slate-500 dark:text-zinc-400">المتبقي</div>
                         <div className="text-base font-bold font-mono-num text-amber-700 dark:text-amber-400">

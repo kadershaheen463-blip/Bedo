@@ -54,7 +54,7 @@ export function SearchableAccountSelect({
     return accounts
       .map((acc) => ({
         acc,
-        rank: getSearchMatchRank(q, acc.name, [acc.phone, acc.address]),
+        rank: getSearchMatchRank(q, acc.name, [acc.phone, acc.address, acc.technicianName || '']),
       }))
       .filter((entry) => entry.rank !== -1)
       .sort((a, b) => a.rank - b.rank)
@@ -234,9 +234,14 @@ export function SearchableAccountSelect({
                         </span>
                       )}
                     </div>
-                    {acc.phone && (
-                      <div className="text-[10px] font-mono-num text-slate-500 dark:text-zinc-400">
-                        {acc.phone}
+                    {(acc.phone || (acc.type === 'customer' && acc.technicianName)) && (
+                      <div className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-2">
+                        {acc.phone && <span className="font-mono-num">{acc.phone}</span>}
+                        {acc.type === 'customer' && acc.technicianName && (
+                          <span className="text-[#E67E22] dark:text-amber-400 truncate">
+                            الصناعي: {acc.technicianName}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>

@@ -18,14 +18,65 @@ import {
   parseInventoryRows,
   readSpreadsheetRows,
 } from '../lib/spreadsheetImport';
-import { exportToCsv, formatMoney, getSearchMatchRank, getTotalItemStock, normalizeSearchText, todayISO, uid } from '../store/erpStore';
+import {
+  buildCanonicalItemId,
+  countDuplicateItems,
+  deduplicateItemsInDb,
+  exportToCsv,
+  findDuplicateItem,
+  formatMoney,
+  getSearchMatchRank,
+  getTotalItemStock,
+  normalizeSearchText,
+  parseDecimalInput,
+  roundQty,
+  todayISO,
+  uid,
+} from '../store/erpStore';
 import { ErpDatabase, InventoryItem, WorkspaceTabType } from '../types/erp';
-import { filterInventoryItems, listCategories, totalInventoryCostValue as calcInventoryCostValue } from '../lib/inventory';
 
 interface InventoryViewProps {
   db: ErpDatabase;
+  initialOpenWarehouses?: boolean;
+  isRestricted?: boolean;
   onUpdateDb: (updater: (prev: ErpDatabase) => ErpDatabase) => void;
   onOpenTab: (type: WorkspaceTabType, title: string) => void;
+}
+
+function getNextItemSku(items: InventoryItem[]): string {
+  const existing = new Set(items.map((it) => it.sku.trim().toLowerCase()));
+  let maxNum = 1000;
+  for (const it of items) {
+    const raw = it.sku.trim();
+    if (/^\d{1,9}$/.test(raw)) {
+      const n = Number(raw);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  let candidate = maxNum + 1;
+  while (existing.has(String(candidate).toLowerCase())) {
+    candidate += 1;
+  }
+  return String(candidate);
+}
+
+function incrementItemSku(currentSku: string, items: InventoryItem[]): string {
+  const trimmed = currentSku.trim();
+  const existing = new Set(items.map((it) => it.sku.trim().toLowerCase()));
+  const match = trimmed.match(/^(.*?)(\d+)$/);
+  if (match && match[2].length <= 9) {
+    const prefix = match[1];
+    const digits = match[2];
+    const padLen = digits.length;
+    let n = Number(digits) + 1;
+    let candidate = `${prefix}${String(n).padStart(padLen, '0')}`;
+    while (existing.has(candidate.toLowerCase())) {
+      n += 1;
+      candidate = `${prefix}${String(n).padStart(padLen, '0')}`;
+    }
+    return candidate;
+  }
+  return getNextItemSku(items);
 }
 
 function BarcodeBars({ code }: { code: string }) {
@@ -52,7 +103,13 @@ function BarcodeBars({ code }: { code: string }) {
   );
 }
 
-export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps) {
+export function InventoryView({
+  db,
+  initialOpenWarehouses = false,
+  isRestricted = false,
+  onUpdateDb,
+  onOpenTab,
+}: InventoryViewProps) {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [warehouseFilter, setWarehouseFilter] = useState('all');
@@ -60,7 +117,8 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
 
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [isWarehouseOpen, setIsWarehouseOpen] = useState(false);
+  const [itemFormError, setItemFormError] = useState('');
+  const [isWarehouseOpen, setIsWarehouseOpen] = useState(initialOpenWarehouses);
   const [barcodeItem, setBarcodeItem] = useState<InventoryItem | null>(null);
   const [barcodeCount, setBarcodeCount] = useState(6);
   const [newWarehouseName, setNewWarehouseName] = useState('');
@@ -68,7 +126,10 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmBulkCost16, setConfirmBulkCost16] = useState(false);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState<InventoryItem | null>(null);
+  const [savedNextNotice, setSavedNextNotice] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const keepOpenAfterSaveRef = useRef(false);
 
   // Form states
   const [sku, setSku] = useState('');
@@ -77,36 +138,79 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
   const [unit, setUnit] = useState('قطعة');
   const [costPrice, setCostPrice] = useState('');
   const [salePrice, setSalePrice] = useState('');
+  const [semiWholesalePrice, setSemiWholesalePrice] = useState('');
+  const [wholesalePrice, setWholesalePrice] = useState('');
   const [discountPercent, setDiscountPercent] = useState('0');
   const [minStock, setMinStock] = useState('5');
   const [stocks, setStocks] = useState<Record<string, number>>({});
+  const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
 
-  const categories = useMemo(() => listCategories(db.items), [db.items]);
+  const categories = useMemo(() => {
+    const set = new Set(db.items.map((i) => i.category).filter(Boolean));
+    return Array.from(set);
+  }, [db.items]);
 
-  const filteredItems = useMemo(
-    () =>
-      filterInventoryItems(
-        db.items,
-        { search, categoryFilter, warehouseFilter, onlyLowStock },
-        { totalStock: getTotalItemStock, normalize: normalizeSearchText, rank: getSearchMatchRank },
-      ),
-    [db.items, search, categoryFilter, warehouseFilter, onlyLowStock],
-  );
+  const filteredItems = useMemo(() => {
+    const q = normalizeSearchText(search);
+    const base = db.items.filter((item) => {
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      const qty =
+        warehouseFilter === 'all'
+          ? getTotalItemStock(item)
+          : item.stocks[warehouseFilter] ?? 0;
+      if (onlyLowStock && qty > item.minStock) return false;
+      return true;
+    });
+    if (!q) return base;
+    return base
+      .map((item) => ({
+        item,
+        rank: getSearchMatchRank(q, item.name, [item.sku, item.category]),
+      }))
+      .filter((entry) => entry.rank !== -1)
+      .sort((a, b) => a.rank - b.rank)
+      .map((entry) => entry.item);
+  }, [db.items, search, categoryFilter, warehouseFilter, onlyLowStock]);
 
-  const totalInventoryCostValue = useMemo(
-    () => calcInventoryCostValue(db.items, warehouseFilter, getTotalItemStock),
-    [db.items, warehouseFilter],
-  );
+  const totalInventoryCostValue = useMemo(() => {
+    return db.items.reduce((sum, item) => {
+      const qty =
+        warehouseFilter === 'all'
+          ? getTotalItemStock(item)
+          : item.stocks[warehouseFilter] ?? 0;
+      return sum + qty * item.costPrice;
+    }, 0);
+  }, [db.items, warehouseFilter]);
+
+  const duplicateItemCount = useMemo(() => countDuplicateItems(db.items), [db.items]);
+
+  function handleMergeDuplicateItems() {
+    let merged = 0;
+    onUpdateDb((prev) => {
+      const res = deduplicateItemsInDb(prev);
+      merged = res.mergedCount;
+      return res.db;
+    });
+    if (merged > 0) {
+      setImportFeedback({
+        ok: true,
+        text: `تم دمج ${merged} صنف مكرر بنجاح في سجل واحد مع الحفاظ على الفواتير والأرصدة.`,
+      });
+      setTimeout(() => setImportFeedback(null), 6000);
+    }
+  }
 
   function openNewItem() {
     setEditingItem(null);
-    const nextSku = String(1001 + db.items.length);
+    const nextSku = getNextItemSku(db.items);
     setSku(nextSku);
     setName('');
     setCategory(categories[0] || 'عام');
     setUnit('قطعة');
     setCostPrice('');
     setSalePrice('');
+    setSemiWholesalePrice('');
+    setWholesalePrice('');
     setDiscountPercent('0');
     setMinStock('5');
     const initialStocks: Record<string, number> = {};
@@ -114,7 +218,11 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
       initialStocks[w.id] = 0;
     });
     setStocks(initialStocks);
+    setStockDrafts({});
+    setItemFormError('');
+    setSavedNextNotice('');
     setIsFormOpen(true);
+    setTimeout(() => nameInputRef.current?.focus(), 0);
   }
 
   function openEditItem(item: InventoryItem) {
@@ -125,20 +233,48 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
     setUnit(item.unit);
     setCostPrice(String(item.costPrice));
     setSalePrice(String(item.salePrice));
+    setSemiWholesalePrice(item.semiWholesalePrice && item.semiWholesalePrice > 0 ? String(item.semiWholesalePrice) : '');
+    setWholesalePrice(item.wholesalePrice && item.wholesalePrice > 0 ? String(item.wholesalePrice) : '');
     setDiscountPercent(String(item.discountPercent ?? 0));
     setMinStock(String(item.minStock));
     setStocks({ ...item.stocks });
+    setStockDrafts({});
+    setItemFormError('');
+    setSavedNextNotice('');
     setIsFormOpen(true);
   }
 
   function handleSaveItem(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    const keepOpen = keepOpenAfterSaveRef.current && !editingItem;
+    keepOpenAfterSaveRef.current = false;
+
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    const cleanSku = sku.trim() || getNextItemSku(db.items);
+
+    const existingDup = findDuplicateItem(db.items, cleanName, cleanSku, editingItem?.id);
+    if (existingDup) {
+      setItemFormError(
+        `هذا الصنف مسجل بالفعل باسم "${existingDup.name}" (كود: ${existingDup.sku}). عدّل الصنف الموجود بدلاً من تكراره.`
+      );
+      setSavedNextNotice('');
+      return;
+    }
+    setItemFormError('');
+
     const cost = Math.max(0, Number(costPrice) || 0);
     const sale = Math.max(0, Number(salePrice) || 0);
+    const semiWholesale = Math.max(0, Number(semiWholesalePrice) || 0);
+    const wholesale = Math.max(0, Number(wholesalePrice) || 0);
     const discPct = Math.max(0, Math.min(100, Number(discountPercent) || 0));
-    const min = Math.max(0, Number(minStock) || 0);
+    const min = Math.max(0, roundQty(Number(minStock) || 0));
+    const roundedStocks: Record<string, number> = {};
+    Object.entries(stocks).forEach(([k, v]) => {
+      roundedStocks[k] = roundQty(Number(v) || 0);
+    });
 
+    let createdItemRef: InventoryItem | null = null;
     onUpdateDb((prev) => {
       if (editingItem) {
         return {
@@ -148,37 +284,69 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
               ? {
                   ...it,
                   sku: sku.trim() || it.sku,
-                  name: name.trim(),
+                  name: cleanName,
                   category: category.trim() || 'عام',
                   unit: unit.trim() || 'قطعة',
                   costPrice: cost,
                   salePrice: sale,
+                  semiWholesalePrice: semiWholesale > 0 ? semiWholesale : undefined,
+                  wholesalePrice: wholesale > 0 ? wholesale : undefined,
                   discountPercent: discPct,
                   minStock: min,
-                  stocks,
+                  stocks: roundedStocks,
                 }
               : it
           ),
         };
       }
+      const canonicalId = buildCanonicalItemId(cleanName);
+      if (prev.items.some((it) => it.id === canonicalId)) {
+        return prev;
+      }
       const newItem: InventoryItem = {
-        id: uid('itm'),
-        sku: sku.trim() || String(1001 + prev.items.length),
-        name: name.trim(),
+        id: canonicalId,
+        sku: cleanSku,
+        name: cleanName,
         category: category.trim() || 'عام',
         unit: unit.trim() || 'قطعة',
         costPrice: cost,
         salePrice: sale,
+        semiWholesalePrice: semiWholesale > 0 ? semiWholesale : undefined,
+        wholesalePrice: wholesale > 0 ? wholesale : undefined,
         discountPercent: discPct,
         minStock: min,
-        stocks,
+        stocks: roundedStocks,
         createdAt: todayISO(),
       };
+      createdItemRef = newItem;
       return {
         ...prev,
         items: [newItem, ...prev.items],
       };
     });
+
+    if (keepOpen) {
+      const nextItemsSnapshot = createdItemRef ? [createdItemRef, ...db.items] : db.items;
+      const nextSku = incrementItemSku(cleanSku, nextItemsSnapshot);
+      setSku(nextSku);
+      setName('');
+      setCostPrice('');
+      setSalePrice('');
+      setSemiWholesalePrice('');
+      setWholesalePrice('');
+      setDiscountPercent('0');
+      const resetStocks: Record<string, number> = {};
+      db.warehouses.forEach((w) => {
+        resetStocks[w.id] = 0;
+      });
+      setStocks(resetStocks);
+      setStockDrafts({});
+      setSavedNextNotice(`تم حفظ "${cleanName}" (كود ${cleanSku}) — جاهز للصنف التالي كود ${nextSku}`);
+      setTimeout(() => nameInputRef.current?.focus(), 0);
+      return;
+    }
+
+    setSavedNextNotice('');
     setIsFormOpen(false);
   }
 
@@ -225,9 +393,9 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
     );
   }
 
-  async function handleDownloadTemplate() {
-    await exportWorkbookXlsx(
-      `نموذج-استيراد-أصناف-صقر.xlsx`,
+  function handleDownloadTemplate() {
+    exportWorkbookXlsx(
+      `نموذج-استيراد-أصناف-شاهين.xlsx`,
       'الأصناف',
       ['الكود', 'اسم الصنف', 'التصنيف', 'الوحدة', 'سعر التكلفة', 'سعر البيع', 'نسبة الخصم %', 'الكمية', 'حد الطلب'],
       [
@@ -267,10 +435,11 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           const cleanName = row.name.trim();
           if (!cleanSku && !cleanName) continue;
 
+          const normImportName = normalizeSearchText(cleanName);
           const matchIdx = nextItems.findIndex(
             (it) =>
-              (cleanSku && it.sku.toLowerCase() === cleanSku.toLowerCase()) ||
-              (cleanName && it.name.toLowerCase() === cleanName.toLowerCase())
+              (cleanSku && it.sku.trim().toLowerCase() === cleanSku.toLowerCase()) ||
+              (normImportName && normalizeSearchText(it.name) === normImportName)
           );
 
           if (matchIdx >= 0) {
@@ -297,12 +466,13 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             updatedCount++;
           } else {
             const generatedSku = cleanSku || String(1001 + nextItems.length);
+            const finalName = cleanName || generatedSku;
             const saleVal = row.salePrice ?? 0;
             const costVal = row.costPrice ?? (saleVal > 0 ? Math.round(saleVal * 0.84 * 100) / 100 : 0);
             nextItems.unshift({
-              id: uid('itm'),
+              id: buildCanonicalItemId(finalName),
               sku: generatedSku,
-              name: cleanName || generatedSku,
+              name: finalName,
               category: row.category || 'عام',
               unit: row.unit || 'قطعة',
               costPrice: costVal,
@@ -443,80 +613,101 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             <span className="font-mono-num">{db.items.length} صنف مسجل</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-num">{db.warehouses.length} مخازن</span>
-            <span aria-hidden="true">·</span>
-            <span>قيمة المخزون بالتكلفة:</span>
-            <span className="font-mono-num font-semibold text-emerald-700 dark:text-emerald-400">
-              {formatMoney(totalInventoryCostValue, db.settings.currency)}
-            </span>
+            {!isRestricted && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>قيمة المخزون بالتكلفة:</span>
+                <span className="font-mono-num font-semibold text-emerald-700 dark:text-emerald-400">
+                  {formatMoney(totalInventoryCostValue, db.settings.currency)}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv,.tsv,.txt"
-            onChange={handleImportCsv}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={handleDownloadTemplate}
-            className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            نموذج Excel
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-2 text-xs font-semibold bg-[#A16207] hover:bg-[#854D0E] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            استيراد بضاعة (Excel / CSV)
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            تصدير Excel/CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenTab('warehouse_stocktake', 'جرد مخزن')}
-            className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            جرد مخزن
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmBulkCost16((v) => !v)}
-            className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            سعر التكلفة -16%
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsWarehouseOpen(true)}
-            className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <WarehouseIcon className="w-3.5 h-3.5" />
-            المخازن
-          </button>
-          <button
-            type="button"
-            onClick={openNewItem}
-            className="px-4 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            إضافة صنف جديد
-          </button>
-        </div>
+        {!isRestricted && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv,.tsv,.txt"
+              onChange={handleImportCsv}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              نموذج Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 py-2 text-xs font-semibold bg-[#00A8E8] hover:bg-[#0097d1] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              استيراد بضاعة (Excel / CSV)
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              تصدير Excel/CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenTab('warehouse_stocktake', 'جرد مخزن')}
+              className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              جرد مخزن
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmBulkCost16((v) => !v)}
+              className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              سعر التكلفة -16%
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsWarehouseOpen(true)}
+              className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <WarehouseIcon className="w-3.5 h-3.5" />
+              المخازن
+            </button>
+            <button
+              type="button"
+              onClick={openNewItem}
+              className="px-4 py-2 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              إضافة صنف جديد
+            </button>
+          </div>
+        )}
       </div>
 
-      {confirmBulkCost16 && (
+      {!isRestricted && duplicateItemCount > 0 && (
+        <div className="px-4 py-2.5 text-xs font-semibold border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3 no-print">
+          <span>
+            تم اكتشاف <strong>{duplicateItemCount}</strong> صنف مكرر بنفس الاسم (من أجهزة مختلفة أو استيراد سابق).
+          </span>
+          <button
+            type="button"
+            onClick={handleMergeDuplicateItems}
+            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+          >
+            دمج الأصناف المكررة الآن
+          </button>
+        </div>
+      )}
+
+      {!isRestricted && confirmBulkCost16 && (
         <div className="px-4 py-3 text-xs font-semibold border border-amber-500/40 bg-amber-500/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
           <span>
             سيتم ضبط خلايا سعر التكلفة للأصناف المعروضة حالياً ({filteredItems.length} صنف) لتصبح بخصم 16% من سعر البيع.
@@ -525,7 +716,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             <button
               type="button"
               onClick={handleApplyCost16ToFiltered}
-              className="px-3.5 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold cursor-pointer"
+              className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold cursor-pointer"
             >
               تأكيد التطبيق (-16%)
             </button>
@@ -540,22 +731,22 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
         </div>
       )}
 
-      {!hasPoloCatalog && (
-        <div className="px-4 py-3 text-xs font-semibold border border-[#A16207]/40 bg-[#A16207]/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
+      {!isRestricted && !hasPoloCatalog && (
+        <div className="px-4 py-3 text-xs font-semibold border border-[#00A8E8]/40 bg-[#00A8E8]/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
           <span>
             تتوفر قائمة أسعار بولو إيجيبت وبروج وأوستن (499 صنف سباكة: PP-R و PP-R UV و UPVC و PP-H وإكسسوارات) جاهزة للإضافة للبضاعة.
           </span>
           <button
             type="button"
             onClick={handleLoadPoloCatalog}
-            className="px-3.5 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
           >
             إضافة الـ 499 صنف إلى البضاعة الآن
           </button>
         </div>
       )}
 
-      {hasOldPoloCost20 && (
+      {!isRestricted && hasOldPoloCost20 && (
         <div className="px-4 py-3 text-xs font-semibold border border-emerald-500/40 bg-emerald-500/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
           <span>
             يتوفر تحديث لأسعار التكلفة في قائمة بولو وبروج لتصبح بخصم 16% من سعر البيع.
@@ -563,7 +754,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <button
             type="button"
             onClick={handleApplyCost16ToPolo}
-            className="px-3.5 py-1.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
           >
             تحديث سعر التكلفة بخصم 16% الآن
           </button>
@@ -598,7 +789,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث باسم الصنف أو الكود / الباركود..."
-            className="w-full pr-9 pl-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
+            className="w-full pr-9 pl-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
           />
         </div>
 
@@ -606,7 +797,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
+            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
           >
             <option value="all">كل التصنيفات</option>
             {categories.map((cat) => (
@@ -621,7 +812,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
           <select
             value={warehouseFilter}
             onChange={(e) => setWarehouseFilter(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
+            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
           >
             <option value="all">كل المخازن</option>
             {db.warehouses.map((w) => (
@@ -655,13 +846,15 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
             <p className="text-sm text-slate-600 dark:text-zinc-400">
               لا توجد أصناف مطابقة لمعايير البحث الحالية.
             </p>
-            <button
-              type="button"
-              onClick={openNewItem}
-              className="px-4 py-2 text-xs font-semibold bg-[#1E3A8A] text-white hover:bg-[#162C66] cursor-pointer"
-            >
-              إضافة أول صنف
-            </button>
+            {!isRestricted && (
+              <button
+                type="button"
+                onClick={openNewItem}
+                className="px-4 py-2 text-xs font-semibold bg-[#17B34B] text-white hover:bg-[#149e42] cursor-pointer"
+              >
+                إضافة أول صنف
+              </button>
+            )}
           </div>
         ) : (
           <table className="w-full text-sm text-right border-collapse">
@@ -671,7 +864,9 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                 <th className="py-3 px-4 font-semibold">اسم الصنف</th>
                 <th className="py-3 px-4 font-semibold">التصنيف</th>
                 <th className="py-3 px-4 font-semibold">الوحدة</th>
-                <th className="py-3 px-4 font-semibold text-left">سعر التكلفة</th>
+                {!isRestricted && (
+                  <th className="py-3 px-4 font-semibold text-left">سعر التكلفة</th>
+                )}
                 <th className="py-3 px-4 font-semibold text-left">سعر البيع</th>
                 <th className="py-3 px-4 font-semibold text-center">الخصم %</th>
                 <th className="py-3 px-4 font-semibold text-left">الكمية المتاحة</th>
@@ -701,13 +896,22 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                       {item.category}
                     </td>
                     <td className="py-2.5 px-4 text-slate-600 dark:text-zinc-300">{item.unit}</td>
-                    <td className="py-2.5 px-4 font-mono-num text-left text-slate-700 dark:text-zinc-300">
-                      {formatMoney(item.costPrice, db.settings.currency)}
-                    </td>
+                    {!isRestricted && (
+                      <td className="py-2.5 px-4 font-mono-num text-left text-slate-700 dark:text-zinc-300">
+                        {formatMoney(item.costPrice, db.settings.currency)}
+                      </td>
+                    )}
                     <td className="py-2.5 px-4 font-mono-num text-left font-semibold text-slate-900 dark:text-white">
-                      {formatMoney(item.salePrice, db.settings.currency)}
+                      <div>{formatMoney(item.salePrice, db.settings.currency)}</div>
+                      {((item.semiWholesalePrice ?? 0) > 0 || (item.wholesalePrice ?? 0) > 0) && (
+                        <div className="text-[10px] font-normal text-slate-500 dark:text-zinc-400">
+                          {(item.semiWholesalePrice ?? 0) > 0 ? `نصف: ${item.semiWholesalePrice}` : ''}
+                          {(item.semiWholesalePrice ?? 0) > 0 && (item.wholesalePrice ?? 0) > 0 ? ' · ' : ''}
+                          {(item.wholesalePrice ?? 0) > 0 ? `جملة: ${item.wholesalePrice}` : ''}
+                        </div>
+                      )}
                     </td>
-                    <td className="py-2.5 px-4 font-mono-num text-center text-xs text-[#A16207] font-semibold">
+                    <td className="py-2.5 px-4 font-mono-num text-center text-xs text-[#00A8E8] font-semibold">
                       {item.discountPercent ?? 0}%
                     </td>
                     <td className="py-2.5 px-4 font-mono-num text-left font-bold text-slate-900 dark:text-white">
@@ -730,26 +934,30 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                           type="button"
                           onClick={() => setBarcodeItem(item)}
                           title="طباعة باركود"
-                          className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#1E3A8A] cursor-pointer"
+                          className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#17B34B] cursor-pointer"
                         >
                           <Barcode className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditItem(item)}
-                          title="تعديل الصنف"
-                          className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#A16207] cursor-pointer"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteItem(item)}
-                          title="حذف الصنف"
-                          className="p-1.5 text-slate-500 dark:text-zinc-400 hover:text-rose-500 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {!isRestricted && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditItem(item)}
+                              title="تعديل الصنف"
+                              className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#00A8E8] cursor-pointer"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteItem(item)}
+                              title="حذف الصنف"
+                              className="p-1.5 text-slate-500 dark:text-zinc-400 hover:text-rose-500 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -781,7 +989,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3 py-1.5 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#17B34B] text-white inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   طباعة
@@ -833,12 +1041,36 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
               </button>
             </div>
 
+            {itemFormError && (
+              <div className="bg-rose-500/10 border border-rose-500/35 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {itemFormError}
+              </div>
+            )}
+
+            {savedNextNotice && !editingItem && (
+              <div className="bg-emerald-500/10 border border-emerald-500/35 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                {savedNextNotice}
+              </div>
+            )}
+
             <form onSubmit={handleSaveItem} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
-                    الكود / الباركود
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300">
+                      الكود / الباركود
+                    </label>
+                    {!editingItem && (
+                      <button
+                        type="button"
+                        onClick={() => setSku((prev) => incrementItemSku(prev, db.items))}
+                        title="الترحيل للرقم التالي"
+                        className="text-[10px] font-bold text-[#00A8E8] hover:underline cursor-pointer"
+                      >
+                        التالي +1
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={sku}
@@ -852,6 +1084,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                     اسم الصنف
                   </label>
                   <input
+                    ref={nameInputRef}
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -896,7 +1129,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                         const s = Math.max(0, Number(salePrice) || 0);
                         setCostPrice(String(Math.round(s * 0.84 * 100) / 100));
                       }}
-                      className="text-[10px] font-bold text-[#A16207] hover:underline cursor-pointer"
+                      className="text-[10px] font-bold text-[#00A8E8] hover:underline cursor-pointer"
                     >
                       خصم 16%
                     </button>
@@ -904,7 +1137,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                   <input
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="any"
                     value={costPrice}
                     onChange={(e) => setCostPrice(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
@@ -913,16 +1146,44 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
-                    سعر البيع
+                    سعر البيع (قطاعي)
                   </label>
                   <input
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="any"
                     value={salePrice}
                     onChange={(e) => setSalePrice(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
                     required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                    سعر نصف الجملة (اختياري)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={semiWholesalePrice}
+                    onChange={(e) => setSemiWholesalePrice(e.target.value)}
+                    placeholder="نفس القطاعي"
+                    className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                    سعر الجملة (اختياري)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={wholesalePrice}
+                    onChange={(e) => setWholesalePrice(e.target.value)}
+                    placeholder="نفس القطاعي"
+                    className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
                   />
                 </div>
                 <div>
@@ -933,7 +1194,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                     type="number"
                     min="0"
                     max="100"
-                    step="0.5"
+                    step="any"
                     value={discountPercent}
                     onChange={(e) => setDiscountPercent(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
@@ -946,6 +1207,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                   <input
                     type="number"
                     min="0"
+                    step="any"
                     value={minStock}
                     onChange={(e) => setMinStock(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
@@ -967,14 +1229,32 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                         {w.name}
                       </span>
                       <input
-                        type="number"
-                        value={stocks[w.id] ?? 0}
-                        onChange={(e) =>
-                          setStocks((prev) => ({
-                            ...prev,
-                            [w.id]: Number(e.target.value) || 0,
-                          }))
-                        }
+                        type="text"
+                        inputMode="decimal"
+                        dir="ltr"
+                        value={stockDrafts[w.id] ?? String(stocks[w.id] ?? 0)}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setStockDrafts((prev) => ({ ...prev, [w.id]: raw }));
+                          if (raw.trim() === '') {
+                            setStocks((prev) => ({ ...prev, [w.id]: 0 }));
+                            return;
+                          }
+                          const parsed = parseDecimalInput(raw);
+                          if (parsed !== null) {
+                            setStocks((prev) => ({
+                              ...prev,
+                              [w.id]: roundQty(parsed),
+                            }));
+                          }
+                        }}
+                        onBlur={() => {
+                          setStockDrafts((prev) => {
+                            const copy = { ...prev };
+                            delete copy[w.id];
+                            return copy;
+                          });
+                        }}
                         className="w-24 px-2 py-1 text-sm font-mono-num text-left bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
                       />
                     </div>
@@ -982,7 +1262,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
@@ -990,9 +1270,23 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
                 >
                   إلغاء
                 </button>
+                {!editingItem && (
+                  <button
+                    type="submit"
+                    onClick={() => {
+                      keepOpenAfterSaveRef.current = true;
+                    }}
+                    className="px-4 py-2 text-xs font-bold bg-[#00A8E8] hover:bg-[#0094ce] text-white cursor-pointer"
+                  >
+                    حفظ والترحيل للتالي
+                  </button>
+                )}
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white cursor-pointer"
+                  onClick={() => {
+                    keepOpenAfterSaveRef.current = false;
+                  }}
+                  className="px-5 py-2 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white cursor-pointer"
                 >
                   حفظ الصنف
                 </button>
@@ -1059,7 +1353,7 @@ export function InventoryView({ db, onUpdateDb, onOpenTab }: InventoryViewProps)
               </div>
               <button
                 type="submit"
-                className="w-full py-2 text-xs font-semibold bg-[#1E40AF] hover:bg-[#1E3A8A] text-white cursor-pointer"
+                className="w-full py-2 text-xs font-semibold bg-[#0B878F] hover:bg-[#09757c] text-white cursor-pointer"
               >
                 حفظ المخزن الجديد
               </button>

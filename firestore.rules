@@ -167,6 +167,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'sku', 'name', 'category', 'unit', 'costPrice', 'salePrice',
+          'semiWholesalePrice', 'wholesalePrice',
           'discountPercent', 'minStock', 'stocks', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.id == itemId &&
@@ -177,6 +178,8 @@ service cloud.firestore {
         isValidNonEmptyStr(data.unit, 40) &&
         data.costPrice is number &&
         data.salePrice is number &&
+        (!('semiWholesalePrice' in data) || (data.semiWholesalePrice is number && data.semiWholesalePrice >= 0)) &&
+        (!('wholesalePrice' in data) || (data.wholesalePrice is number && data.wholesalePrice >= 0)) &&
         data.discountPercent is number &&
         data.minStock is number &&
         data.stocks is map &&
@@ -193,7 +196,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'name', 'type', 'phone', 'address', 'openingBalance',
-          'balance', 'notes', 'createdDate', 'createdAt', 'updatedAt'
+          'balance', 'notes', 'priceTier', 'technicianName', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.id == accountId &&
         isValidId(data.id) &&
@@ -204,6 +207,8 @@ service cloud.firestore {
         data.openingBalance is number &&
         data.balance is number &&
         isValidStr(data.notes, 500) &&
+        (!('priceTier' in data) || data.priceTier in ['retail', 'semi_wholesale', 'wholesale']) &&
+        (!('technicianName' in data) || isValidStr(data.technicianName, 120)) &&
         isValidStr(data.createdDate, 20) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -214,14 +219,14 @@ service cloud.firestore {
           'id', 'number', 'docType', 'date', 'warehouseId', 'warehouseName',
           'accountId', 'accountName', 'treasuryAccountId', 'treasuryAccountName',
           'lines', 'subtotal', 'discountTotal', 'taxRate', 'taxAmount', 'netTotal',
-          'paidAmount', 'settlementDiscountTotal', 'remainingAmount', 'notes', 'convertedToSaleId',
+          'paidAmount', 'remainingAmount', 'notes', 'convertedToSaleId',
           'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
           'id', 'number', 'docType', 'date', 'warehouseId', 'warehouseName',
           'accountId', 'accountName', 'treasuryAccountId', 'treasuryAccountName',
           'lines', 'subtotal', 'discountTotal', 'taxRate', 'taxAmount', 'netTotal',
-          'paidAmount', 'settlementDiscountTotal', 'remainingAmount', 'notes', 'convertedToSaleId',
+          'paidAmount', 'remainingAmount', 'notes', 'convertedToSaleId',
           'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.id == invoiceId &&
@@ -245,7 +250,6 @@ service cloud.firestore {
         data.taxAmount is number &&
         data.netTotal is number &&
         data.paidAmount is number &&
-        data.settlementDiscountTotal is number &&
         data.remainingAmount is number &&
         isValidStr(data.notes, 500) &&
         isValidStr(data.convertedToSaleId, 128) &&
@@ -257,12 +261,12 @@ service cloud.firestore {
 
     function isValidVoucher(data, voucherId) {
       return data.keys().hasAll([
-          'id', 'number', 'type', 'date', 'amount', 'settlementDiscount', 'treasuryAccountId',
+          'id', 'number', 'type', 'date', 'amount', 'treasuryAccountId',
           'treasuryAccountName', 'accountId', 'accountName', 'linkedInvoiceId',
           'category', 'notes', 'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'number', 'type', 'date', 'amount', 'settlementDiscount', 'treasuryAccountId',
+          'id', 'number', 'type', 'date', 'amount', 'discountAmount', 'treasuryAccountId',
           'treasuryAccountName', 'accountId', 'accountName', 'linkedInvoiceId',
           'category', 'notes', 'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
@@ -272,7 +276,8 @@ service cloud.firestore {
         data.type in ['receipt', 'payment'] &&
         isValidNonEmptyStr(data.date, 20) &&
         data.amount is number &&
-        data.settlementDiscount is number &&
+        data.amount >= 0 &&
+        (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0)) &&
         isValidStr(data.treasuryAccountId, 128) &&
         isValidStr(data.treasuryAccountName, 100) &&
         isValidStr(data.accountId, 128) &&
@@ -349,6 +354,40 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidCoupon(data, couponId) {
+      return data.keys().hasAll([
+          'id', 'code', 'technicianName', 'technicianPhone', 'customerId',
+          'customerName', 'invoiceNumber', 'amount', 'status', 'date',
+          'paidDate', 'treasuryAccountId', 'notes', 'createdByUid',
+          'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'code', 'technicianName', 'technicianPhone', 'customerId',
+          'customerName', 'invoiceNumber', 'amount', 'status', 'date',
+          'paidDate', 'treasuryAccountId', 'notes', 'createdByUid',
+          'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == couponId &&
+        isValidId(data.id) &&
+        isValidNonEmptyStr(data.code, 40) &&
+        isValidNonEmptyStr(data.technicianName, 120) &&
+        isValidStr(data.technicianPhone, 40) &&
+        isValidStr(data.customerId, 128) &&
+        isValidStr(data.customerName, 140) &&
+        isValidStr(data.invoiceNumber, 40) &&
+        data.amount is number &&
+        data.amount > 0 &&
+        data.status in ['pending', 'paid'] &&
+        isValidNonEmptyStr(data.date, 20) &&
+        isValidStr(data.paidDate, 20) &&
+        isValidStr(data.treasuryAccountId, 128) &&
+        isValidStr(data.notes, 500) &&
+        isValidId(data.createdByUid) &&
+        isValidStr(data.createdDate, 20) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidLicense(data, licenseCode) {
       return data.keys().hasAll([
           'code', 'plan', 'status', 'customerName', 'maxDevices', 'expiresAt',
@@ -356,7 +395,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'code', 'plan', 'status', 'customerName', 'maxDevices', 'price', 'currency', 'expiresAt',
+          'code', 'plan', 'status', 'customerName', 'maxDevices', 'expiresAt',
           'workspaceId', 'ownerUid', 'ownerEmail', 'notes', 'createdByUid',
           'createdAt', 'updatedAt'
         ]) &&
@@ -365,14 +404,12 @@ service cloud.firestore {
         data.code.size() >= 6 &&
         data.code.size() <= 40 &&
         data.code.matches('^[A-Z0-9\\-]+$') &&
-        data.plan in ['trial', 'monthly', 'yearly', 'lifetime'] &&
+        data.plan in ['monthly', 'yearly', 'lifetime'] &&
         data.status in ['unused', 'active', 'suspended'] &&
         isValidStr(data.customerName, 120) &&
         data.maxDevices is number &&
         data.maxDevices >= 1 &&
         data.maxDevices <= 100 &&
-        (!('price' in data) || (data.price is number && data.price >= 0 && data.price <= 10000000)) &&
-        (!('currency' in data) || isValidNonEmptyStr(data.currency, 16)) &&
         isValidStr(data.expiresAt, 20) &&
         isValidStr(data.workspaceId, 128) &&
         isValidStr(data.ownerUid, 128) &&
@@ -405,30 +442,10 @@ service cloud.firestore {
 
     function isValidPublicSupportConfig(data) {
       return data.keys().hasAll(['whatsappPhone', 'supportHours', 'updatedAt']) &&
-        data.keys().hasOnly([
-          'whatsappPhone', 'supportHours', 'monthlyPrice', 'yearlyPrice',
-          'lifetimePrice', 'currency', 'updatedAt'
-        ]) &&
+        data.keys().hasOnly(['whatsappPhone', 'supportHours', 'updatedAt']) &&
         isValidStr(data.whatsappPhone, 30) &&
         isValidStr(data.supportHours, 120) &&
-        (!('monthlyPrice' in data) || (data.monthlyPrice is number && data.monthlyPrice >= 0 && data.monthlyPrice <= 10000000)) &&
-        (!('yearlyPrice' in data) || (data.yearlyPrice is number && data.yearlyPrice >= 0 && data.yearlyPrice <= 10000000)) &&
-        (!('lifetimePrice' in data) || (data.lifetimePrice is number && data.lifetimePrice >= 0 && data.lifetimePrice <= 10000000)) &&
-        (!('currency' in data) || isValidNonEmptyStr(data.currency, 16)) &&
         data.updatedAt is timestamp;
-    }
-
-
-    function padded2(n) {
-      return n < 10 ? '0' + string(n) : string(n);
-    }
-
-    function dateString(ts) {
-      return string(ts.year()) + '-' + padded2(ts.month()) + '-' + padded2(ts.day());
-    }
-
-    function freeTrialExpiryDate() {
-      return dateString(request.time + duration.value(10, 'd'));
     }
 
     // 4. Collection Rules
@@ -685,7 +702,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'number', 'type', 'date', 'amount', 'settlementDiscount', 'treasuryAccountId',
+            'number', 'type', 'date', 'amount', 'discountAmount', 'treasuryAccountId',
             'treasuryAccountName', 'accountId', 'accountName', 'linkedInvoiceId',
             'category', 'notes', 'updatedAt'
           ]);
@@ -740,6 +757,28 @@ service cloud.firestore {
           );
         allow delete: if isWorkspaceAdmin(workspaceId) && isValidId(workspaceId) && isValidId(planId);
       }
+
+      // Technician Coupons
+      match /coupons/{couponId} {
+        allow get: if isValidId(workspaceId) && isValidId(couponId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) &&
+          isValidId(workspaceId) &&
+          isValidId(couponId) &&
+          isValidCoupon(incoming(), couponId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isWorkspaceMember(workspaceId) &&
+          isValidId(workspaceId) &&
+          isValidId(couponId) &&
+          isValidCoupon(incoming(), couponId) &&
+          incoming().id == existing().id &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isWorkspaceAdmin(workspaceId) && isValidId(workspaceId) && isValidId(couponId);
+      }
     }
 
     // Platform License Keys (managed by bootstrapped super-admin; buyers claim atomically)
@@ -750,31 +789,12 @@ service cloud.firestore {
         existing().status == 'unused'
       );
       allow list: if isBootstrappedAdmin();
-      allow create: if isValidId(licenseCode) &&
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(licenseCode) &&
         isValidLicense(incoming(), licenseCode) &&
         incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        (
-          isBootstrappedAdmin() ||
-          (
-            // One-time 10-day free trial, created by the new account itself.
-            // The deterministic code makes a second trial for the same uid
-            // impossible, and the expiry is pinned to request.time + 10 days.
-            isVerifiedUser() &&
-            licenseCode == 'TRIAL-' + request.auth.uid.upper() &&
-            incoming().plan == 'trial' &&
-            incoming().status == 'active' &&
-            incoming().price == 0 &&
-            incoming().maxDevices <= 5 &&
-            incoming().expiresAt == freeTrialExpiryDate() &&
-            incoming().ownerUid == request.auth.uid &&
-            incoming().ownerEmail == request.auth.token.email &&
-            incoming().workspaceId.matches('^ws_[a-zA-Z0-9_\\-]+$') &&
-            existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
-            getAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.ownerUid == request.auth.uid
-          )
-        );
+        incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() &&
         isValidId(licenseCode) &&
         isValidLicense(incoming(), licenseCode) &&
@@ -786,7 +806,7 @@ service cloud.firestore {
           (
             isBootstrappedAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'plan', 'status', 'customerName', 'maxDevices', 'price', 'currency', 'expiresAt',
+              'plan', 'status', 'customerName', 'maxDevices', 'expiresAt',
               'workspaceId', 'ownerUid', 'ownerEmail', 'notes', 'updatedAt'
             ])
           ) ||

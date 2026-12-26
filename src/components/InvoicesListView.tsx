@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   Banknote,
   CheckCircle2,
+  Clock,
   Download,
   Edit3,
   Eye,
   FileSpreadsheet,
+  History,
+  MessageCircle,
   Printer,
   Receipt,
   Search,
@@ -14,67 +17,137 @@ import {
   X,
 } from 'lucide-react';
 import {
+  applyVoucherEdit,
+  buildWhatsAppShareUrl,
   exportToCsv,
+  formatInvoiceWhatsAppMessage,
   formatMoney,
   getDocTypeMeta,
   getNextDocNumber,
   getSearchMatchRank,
+  HELD_INVOICES_EVENT,
   isVoucherLinkedToInvoice,
+  loadHeldInvoices,
   normalizeSearchText,
+  parseDecimalInput,
+  roundQty,
   todayISO,
   uid,
+  VoucherEditInput,
 } from '../store/erpStore';
-import { calcInvoiceTotals, filterInvoices } from '../lib/invoicesList';
-import { calcInvoiceRemaining, linkedVouchers, remainingAsDiscount, round2, voucherDiscount } from '../lib/settlement';
-import { VoucherEditModal } from './VoucherEditModal';
 import {
   ErpDatabase,
+  HeldInvoice,
   InvoiceDocType,
   InvoiceDocument,
   TreasuryVoucher,
   WorkspaceTabType,
 } from '../types/erp';
+import { EditVoucherModal } from './EditVoucherModal';
 
 interface InvoicesListViewProps {
   db: ErpDatabase;
+  workspaceId?: string;
+  initialFilterDoc?: 'all' | InvoiceDocType;
+  isRestricted?: boolean;
   onUpdateDb: (updater: (prev: ErpDatabase) => ErpDatabase) => void;
   onOpenTab: (type: WorkspaceTabType, title: string) => void;
   onEditInvoice?: (inv: InvoiceDocument) => void;
+  onResumeHeldInvoice?: (held: HeldInvoice) => void;
 }
 
 export function InvoicesListView({
   db,
+  workspaceId,
+  initialFilterDoc = 'all',
+  isRestricted = false,
   onUpdateDb,
   onOpenTab,
   onEditInvoice,
+  onResumeHeldInvoice,
 }: InvoicesListViewProps) {
-  const [filterDoc, setFilterDoc] = useState<'all' | InvoiceDocType>('all');
+  const [filterDoc, setFilterDoc] = useState<'all' | InvoiceDocType>(initialFilterDoc);
+  const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>(() =>
+    loadHeldInvoices(workspaceId)
+  );
+
+  useEffect(() => {
+    const syncHeld = () => setHeldInvoices(loadHeldInvoices(workspaceId));
+    syncHeld();
+    window.addEventListener(HELD_INVOICES_EVENT, syncHeld);
+    window.addEventListener('storage', syncHeld);
+    return () => {
+      window.removeEventListener(HELD_INVOICES_EVENT, syncHeld);
+      window.removeEventListener('storage', syncHeld);
+    };
+  }, [workspaceId]);
   const [search, setSearch] = useState('');
   const [rangeFrom, setRangeFrom] = useState('');
   const [rangeTo, setRangeTo] = useState('');
-  const [previewDoc, setPreviewDoc] = useState<InvoiceDocument | null>(null);
+  const [previewDocId, setPreviewDocId] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState<'a4' | 'thermal'>('a4');
   const [confirmDeleteInv, setConfirmDeleteInv] = useState<InvoiceDocument | null>(null);
   const [payDoc, setPayDoc] = useState<InvoiceDocument | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payDiscount, setPayDiscount] = useState('0');
-  const [paymentsDoc, setPaymentsDoc] = useState<InvoiceDocument | null>(null);
-  const [editVoucher, setEditVoucher] = useState<TreasuryVoucher | null>(null);
   const [payDate, setPayDate] = useState(() => todayISO());
   const [payTreasuryId, setPayTreasuryId] = useState(() => db.treasuryAccounts[0]?.id || '');
   const [payNotes, setPayNotes] = useState('');
   const [payFeedback, setPayFeedback] = useState('');
+  const [editingVoucher, setEditingVoucher] = useState<TreasuryVoucher | null>(null);
 
-  const filtered = useMemo(
-    () =>
-      filterInvoices(db.invoices, { filterDoc, search, rangeFrom, rangeTo }, {
-        normalize: normalizeSearchText,
-        rank: getSearchMatchRank,
-      }),
-    [db.invoices, filterDoc, rangeFrom, rangeTo, search]
+  const previewDoc = useMemo(
+    () => (previewDocId ? db.invoices.find((d) => d.id === previewDocId) || null : null),
+    [previewDocId, db.invoices]
   );
 
-  const filteredTotals = useMemo(() => calcInvoiceTotals(filtered), [filtered]);
+  const filtered = useMemo(() => {
+    const q = normalizeSearchText(search);
+    const base = db.invoices.filter((inv) => {
+      if (isRestricted && (inv.docType === 'purchase' || inv.docType === 'purchase_return')) {
+        return false;
+      }
+      if (filterDoc !== 'all' && inv.docType !== filterDoc) return false;
+      if (rangeFrom && inv.date < rangeFrom) return false;
+      if (rangeTo && inv.date > rangeTo) return false;
+      return true;
+    });
+    if (!q) return base;
+    return base
+      .map((inv) => ({
+        inv,
+        rank: getSearchMatchRank(q, inv.accountName, [inv.number, inv.warehouseName, inv.date]),
+      }))
+      .filter((entry) => entry.rank !== -1)
+      .sort((a, b) => a.rank - b.rank)
+      .map((entry) => entry.inv);
+  }, [db.invoices, filterDoc, isRestricted, rangeFrom, rangeTo, search]);
+
+  const filteredTotals = useMemo(() => {
+    return filtered.reduce(
+      (acc, inv) => {
+        const nextNet = acc.netTotal + inv.netTotal;
+        const nextPaid = acc.paidAmount + inv.paidAmount;
+        const nextRem = acc.remainingAmount + inv.remainingAmount;
+        const saleDelta =
+          inv.docType === 'sale' ? inv.netTotal : inv.docType === 'sale_return' ? -inv.netTotal : 0;
+        const purchaseDelta =
+          inv.docType === 'purchase'
+            ? inv.netTotal
+            : inv.docType === 'purchase_return'
+              ? -inv.netTotal
+              : 0;
+        return {
+          netTotal: nextNet,
+          paidAmount: nextPaid,
+          remainingAmount: nextRem,
+          netSales: acc.netSales + saleDelta,
+          netPurchases: acc.netPurchases + purchaseDelta,
+        };
+      },
+      { netTotal: 0, paidAmount: 0, remainingAmount: 0, netSales: 0, netPurchases: 0 }
+    );
+  }, [filtered]);
 
   function convertQuoteToSale(quote: InvoiceDocument) {
     if (quote.docType !== 'quote' || quote.convertedToSaleId) return;
@@ -107,7 +180,7 @@ export function InvoicesListView({
         const curr = itm.stocks[quote.warehouseId] ?? 0;
         return {
           ...itm,
-          stocks: { ...itm.stocks, [quote.warehouseId]: curr - qty },
+          stocks: { ...itm.stocks, [quote.warehouseId]: roundQty(curr - qty) },
         };
       });
 
@@ -156,15 +229,28 @@ export function InvoicesListView({
   function handleConfirmPayDoc(e: React.FormEvent) {
     e.preventDefault();
     if (!payDoc) return;
-    const rawAmt = Math.round((Number(payAmount) || 0) * 100) / 100;
-    const disc = Math.max(0, round2(Number(payDiscount) || 0));
-    const amt = Math.min(Math.max(0, rawAmt), Math.round(payDoc.remainingAmount * 100) / 100);
-    if (amt + disc <= 0) return;
+    const remRounded = Math.round(payDoc.remainingAmount * 100) / 100;
+    const rawAmt = Math.max(0, Math.round(((parseDecimalInput(payAmount) ?? 0) * 100)) / 100);
+    const rawDisc = Math.max(0, Math.round(((parseDecimalInput(payDiscount) ?? 0) * 100)) / 100);
+    if (rawAmt + rawDisc <= 0) return;
+
+    const amt = Math.min(rawAmt, remRounded);
+    const disc = Math.min(rawDisc, Math.max(0, Math.round((remRounded - amt) * 100) / 100));
+    const totalSettled = Math.round((amt + disc) * 100) / 100;
+    if (totalSettled <= 0) return;
 
     const target = payDoc;
     const isSale = target.docType === 'sale';
+    const discLabel = isSale ? 'خصم مسموح به' : 'خصم مكتسب';
     const trsAcc =
       db.treasuryAccounts.find((t) => t.id === payTreasuryId) || db.treasuryAccounts[0];
+    const baseNote =
+      payNotes.trim() ||
+      (isSale ? `تحصيل فاتورة ${target.number}` : `سداد فاتورة ${target.number}`);
+    const fullNote =
+      disc > 0 && !baseNote.includes('خصم')
+        ? `${baseNote} (${discLabel}: ${formatMoney(disc, db.settings.currency)})`
+        : baseNote;
 
     onUpdateDb((prev) => {
       const vchNum = getNextDocNumber(prev, isSale ? 'R' : 'E', 'voucher');
@@ -174,32 +260,35 @@ export function InvoicesListView({
         type: isSale ? 'receipt' : 'payment',
         date: payDate || todayISO(),
         amount: amt,
-        settlementDiscount: disc,
+        discountAmount: disc > 0 ? disc : undefined,
         treasuryAccountId: trsAcc?.id,
         treasuryAccountName: trsAcc?.name,
         accountId: target.accountId,
         accountName: target.accountName,
         linkedInvoiceId: target.id,
-        category: isSale ? 'تحصيل فاتورة' : 'سداد فاتورة',
-        notes: payNotes.trim() || (isSale ? `تحصيل فاتورة ${target.number}` : `سداد فاتورة ${target.number}`),
+        category: amt > 0 ? (isSale ? 'تحصيل فاتورة' : 'سداد فاتورة') : discLabel,
+        notes: fullNote,
         createdAt: todayISO(),
       };
 
       const nextInvoices = prev.invoices.map((inv) => {
         if (inv.id !== target.id) return inv;
+        const nextDiscountTotal = Math.round((inv.discountTotal + disc) * 100) / 100;
+        const nextNetTotal = Math.max(0, Math.round((inv.netTotal - disc) * 100) / 100);
         const nextPaid = Math.round((inv.paidAmount + amt) * 100) / 100;
-        const nextDisc = round2((inv.settlementDiscountTotal ?? 0) + disc);
+        const nextRem = Math.max(0, Math.round((nextNetTotal - nextPaid) * 100) / 100);
         return {
           ...inv,
+          discountTotal: nextDiscountTotal,
+          netTotal: nextNetTotal,
           paidAmount: nextPaid,
-          settlementDiscountTotal: nextDisc,
-          remainingAmount: calcInvoiceRemaining({ netTotal: inv.netTotal, paidAmount: nextPaid, settlementDiscountTotal: nextDisc }),
+          remainingAmount: nextRem,
         };
       });
 
       const nextAccounts = prev.accounts.map((acc) =>
         acc.id === target.accountId
-          ? { ...acc, balance: Math.round((acc.balance - amt - disc) * 100) / 100 }
+          ? { ...acc, balance: Math.round((acc.balance - totalSettled) * 100) / 100 }
           : acc
       );
 
@@ -213,11 +302,15 @@ export function InvoicesListView({
 
     setPayDoc(null);
     setPayFeedback(
-      isSale
-        ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} من فاتورة ${target.number} وتحديث الخزينة وحساب العميل.`
-        : `تم سداد ${formatMoney(amt, db.settings.currency)} لفاتورة ${target.number} وتحديث الخزينة وحساب المورد.`
+      disc > 0
+        ? isSale
+          ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} + ${discLabel} ${formatMoney(disc, db.settings.currency)} من فاتورة ${target.number}.`
+          : `تم سداد ${formatMoney(amt, db.settings.currency)} + ${discLabel} ${formatMoney(disc, db.settings.currency)} لفاتورة ${target.number}.`
+        : isSale
+          ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} من فاتورة ${target.number} وتحديث الخزينة وحساب العميل.`
+          : `تم سداد ${formatMoney(amt, db.settings.currency)} لفاتورة ${target.number} وتحديث الخزينة وحساب المورد.`
     );
-    setTimeout(() => setPayFeedback(''), 4000);
+    setTimeout(() => setPayFeedback(''), 4500);
   }
 
   function handleCancelAndReverseInvoice(inv: InvoiceDocument) {
@@ -246,17 +339,18 @@ export function InvoicesListView({
           ...itm,
           stocks: {
             ...itm.stocks,
-            [inv.warehouseId]: curr + reverseMultiplier * qty,
+            [inv.warehouseId]: roundQty(curr + reverseMultiplier * qty),
           },
         };
       });
 
+      const netBalanceEffect = Math.round((inv.netTotal - inv.paidAmount) * 100) / 100;
       const nextAccounts = prev.accounts.map((acc) => {
         if (acc.id !== inv.accountId) return acc;
         if (inv.docType === 'sale' || inv.docType === 'purchase') {
-          return { ...acc, balance: acc.balance - inv.remainingAmount };
+          return { ...acc, balance: Math.round((acc.balance - netBalanceEffect) * 100) / 100 };
         }
-        return { ...acc, balance: acc.balance + inv.remainingAmount };
+        return { ...acc, balance: Math.round((acc.balance + netBalanceEffect) * 100) / 100 };
       });
 
       // Remove linked treasury voucher using exact match (prevents S-100 deleting S-1001)
@@ -271,7 +365,7 @@ export function InvoicesListView({
       };
     });
     if (previewDoc?.id === inv.id) {
-      setPreviewDoc(null);
+      setPreviewDocId(null);
     }
     setConfirmDeleteInv(null);
   }
@@ -312,50 +406,91 @@ export function InvoicesListView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            تصدير Excel/CSV
-          </button>
+          {!isRestricted && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="px-3 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              تصدير Excel/CSV
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onOpenTab('doc_sale', 'فاتورة بيع')}
-            className="px-3.5 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#1E3A8A] text-white whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-2 text-xs font-semibold bg-[#1DB954] hover:bg-[#19a44a] text-white whitespace-nowrap cursor-pointer"
           >
             + فاتورة بيع
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenTab('doc_purchase', 'فاتورة شراء')}
-            className="px-3.5 py-2 text-xs font-semibold bg-[#D93B2B] hover:bg-[#c23324] text-white whitespace-nowrap cursor-pointer"
-          >
-            + فاتورة شراء
-          </button>
+          {!isRestricted && (
+            <button
+              type="button"
+              onClick={() => onOpenTab('doc_purchase', 'فاتورة شراء')}
+              className="px-3.5 py-2 text-xs font-semibold bg-[#D93B2B] hover:bg-[#c23324] text-white whitespace-nowrap cursor-pointer"
+            >
+              + فاتورة شراء
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onOpenTab('doc_quote', 'عرض أسعار')}
-            className="px-3.5 py-2 text-xs font-semibold bg-[#A16207] hover:bg-[#0d8a67] text-white whitespace-nowrap cursor-pointer"
+            className="px-3.5 py-2 text-xs font-semibold bg-[#0F9D76] hover:bg-[#0d8a67] text-white whitespace-nowrap cursor-pointer"
           >
             + عرض أسعار
           </button>
         </div>
       </div>
 
+      {/* Held / Pending Invoices Banner */}
+      {(() => {
+        const visibleHeld = isRestricted
+          ? heldInvoices.filter((h) => h.docType !== 'purchase' && h.docType !== 'purchase_return')
+          : heldInvoices;
+        if (visibleHeld.length === 0) return null;
+        return (
+          <div className="bg-amber-500/10 border border-amber-500/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>يوجد {visibleHeld.length} فاتورة في الانتظار لم يتم حفظها بعد</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {visibleHeld.slice(0, 3).map((held) => (
+                <button
+                  key={held.id}
+                  type="button"
+                  onClick={() => onResumeHeldInvoice?.(held)}
+                  className="px-3 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>{held.accountName}</span>
+                  <span className="font-mono-num">
+                    ({formatMoney(held.netTotal, db.settings.currency)})
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-3.5 no-print">
         <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1">
-          {(
-            [
-              ['all', 'الكل'],
-              ['sale', 'بيع'],
-              ['purchase', 'شراء'],
-              ['sale_return', 'مرتجع بيع'],
-              ['purchase_return', 'مرتجع شراء'],
-              ['quote', 'عرض أسعار'],
-            ] as const
+          {(isRestricted
+            ? ([
+                ['all', 'الكل'],
+                ['sale', 'بيع'],
+                ['sale_return', 'مرتجع بيع'],
+                ['quote', 'عرض أسعار'],
+              ] as const)
+            : ([
+                ['all', 'الكل'],
+                ['sale', 'بيع'],
+                ['purchase', 'شراء'],
+                ['sale_return', 'مرتجع بيع'],
+                ['purchase_return', 'مرتجع شراء'],
+                ['quote', 'عرض أسعار'],
+              ] as const)
           ).map(([key, label]) => (
             <button
               key={key}
@@ -441,12 +576,14 @@ export function InvoicesListView({
                     {formatMoney(filteredTotals.netSales, db.settings.currency)}
                   </strong>
                 </span>
-                <span>
-                  صافي المشتريات:{' '}
-                  <strong className="font-mono-num text-rose-700 dark:text-rose-400">
-                    {formatMoney(filteredTotals.netPurchases, db.settings.currency)}
-                  </strong>
-                </span>
+                {!isRestricted && (
+                  <span>
+                    صافي المشتريات:{' '}
+                    <strong className="font-mono-num text-rose-700 dark:text-rose-400">
+                      {formatMoney(filteredTotals.netPurchases, db.settings.currency)}
+                    </strong>
+                  </span>
+                )}
               </>
             ) : (
               <>
@@ -477,7 +614,7 @@ export function InvoicesListView({
       {payFeedback && (
         <div className="flex items-center justify-between gap-3 bg-emerald-500/15 border border-emerald-500/35 px-4 py-2.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 no-print">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#1E3A8A]" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#17B34B]" />
             <span>{payFeedback}</span>
           </div>
           <button
@@ -552,7 +689,7 @@ export function InvoicesListView({
                               onClick={() => openPayDoc(inv)}
                               className={`px-2.5 py-1 text-xs font-bold text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                                 inv.docType === 'sale'
-                                  ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
+                                  ? 'bg-[#17B34B] hover:bg-[#149e42]'
                                   : 'bg-[#D93B2B] hover:bg-[#c23123]'
                               }`}
                             >
@@ -560,24 +697,61 @@ export function InvoicesListView({
                               {inv.docType === 'sale' ? 'تحصيل' : 'سداد'}
                             </button>
                           )}
-                        <button type="button" onClick={() => setPaymentsDoc(inv)} className="px-2.5 py-1 text-xs font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 inline-flex items-center gap-1 cursor-pointer">الدفعات</button>
+                        {(inv.docType === 'sale' || inv.docType === 'purchase') &&
+                          db.vouchers.some((v) => isVoucherLinkedToInvoice(v, inv)) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPrintMode('a4');
+                                setPreviewDocId(inv.id);
+                              }}
+                              title="عرض وتعديل الدفعات أو إرجاع مبلغ"
+                              className="px-2 py-1 text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border border-sky-500/30 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                              الدفعات
+                            </button>
+                          )}
                         <button
                           type="button"
                           onClick={() => {
                             setPrintMode('a4');
-                            setPreviewDoc(inv);
+                            setPreviewDocId(inv.id);
                           }}
                           className="px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           معاينة
                         </button>
+                        {(() => {
+                          const acc = db.accounts.find((a) => a.id === inv.accountId);
+                          const waUrl = buildWhatsAppShareUrl(
+                            acc?.phone,
+                            formatInvoiceWhatsAppMessage(
+                              inv,
+                              db.settings.companyName,
+                              db.settings.currency,
+                              acc?.balance
+                            )
+                          );
+                          return (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={acc?.phone ? 'إرسال الفاتورة على واتساب' : 'مشاركة الفاتورة على واتساب (بدون رقم محفوظ)'}
+                              className="p-1.5 text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 cursor-pointer"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          );
+                        })()}
                         {onEditInvoice && !(inv.docType === 'quote' && inv.convertedToSaleId) && (
                           <button
                             type="button"
                             onClick={() => onEditInvoice(inv)}
                             title="تعديل المستند"
-                            className="p-1.5 text-slate-500 hover:text-[#A16207] cursor-pointer"
+                            className="p-1.5 text-slate-500 hover:text-[#00A8E8] cursor-pointer"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
@@ -586,20 +760,22 @@ export function InvoicesListView({
                           <button
                             type="button"
                             onClick={() => convertQuoteToSale(inv)}
-                            className="px-2.5 py-1 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1 text-xs font-semibold bg-[#1DB954] text-white inline-flex items-center gap-1 cursor-pointer"
                           >
                             <ArrowRightLeft className="w-3.5 h-3.5" />
                             تحويل لبيع
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteInv(inv)}
-                          title="إلغاء المستند وعكس أثره المخزني والمالي"
-                          className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {!isRestricted && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteInv(inv)}
+                            title="إلغاء المستند وعكس أثره المخزني والمالي"
+                            className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -626,7 +802,7 @@ export function InvoicesListView({
                 <button
                   type="button"
                   onClick={() => triggerPrint('a4')}
-                  className="px-2.5 py-1.5 text-xs font-semibold bg-[#1E3A8A] text-white inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-[#17B34B] text-white inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   A4
@@ -639,9 +815,32 @@ export function InvoicesListView({
                   <Receipt className="w-3.5 h-3.5" />
                   80mm
                 </button>
+                {(() => {
+                  const acc = db.accounts.find((a) => a.id === previewDoc.accountId);
+                  const waUrl = buildWhatsAppShareUrl(
+                    acc?.phone,
+                    formatInvoiceWhatsAppMessage(
+                      previewDoc,
+                      db.settings.companyName,
+                      db.settings.currency,
+                      acc?.balance
+                    )
+                  );
+                  return (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1.5 text-xs font-semibold bg-[#25D366] hover:bg-[#1fb858] text-white inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      واتساب
+                    </a>
+                  );
+                })()}
                 <button
                   type="button"
-                  onClick={() => setPreviewDoc(null)}
+                  onClick={() => setPreviewDocId(null)}
                   className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-5 h-5" />
@@ -692,7 +891,7 @@ export function InvoicesListView({
                         {previewDoc.lines.map((l, idx) => (
                           <tr key={`${l.itemId}_${idx}`}>
                             <td className="p-2">{l.itemName}</td>
-                            <td className="p-2 text-center font-mono-num">{l.qty}</td>
+                            <td className="p-2 text-center font-mono-num">{roundQty(l.qty)}</td>
                             {printMode === 'a4' && (
                               <td className="p-2 text-center font-mono-num">
                                 {formatMoney(l.price, db.settings.currency)}
@@ -726,14 +925,14 @@ export function InvoicesListView({
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-black/10 dark:border-white/10 font-bold">
                       <span>
                         الصافي:{' '}
-                        <span className="font-mono-num text-[#1E3A8A]">
+                        <span className="font-mono-num text-[#17B34B]">
                           {formatMoney(previewDoc.netTotal, db.settings.currency)}
                         </span>
                       </span>
                       <span>
                         المدفوع:{' '}
                         <span className="font-mono-num">
-                          {formatMoney(previewDoc.paidAmount, db.settings.currency)}{(previewDoc.settlementDiscountTotal ?? 0) > 0 ? ` + خصم تحصيل ${formatMoney(previewDoc.settlementDiscountTotal ?? 0, db.settings.currency)}` : ''}
+                          {formatMoney(previewDoc.paidAmount, db.settings.currency)}
                         </span>
                       </span>
                       <span>
@@ -750,6 +949,59 @@ export function InvoicesListView({
               <p className="text-[11px] text-center text-slate-500 dark:text-zinc-400 pt-2 border-t border-black/10 dark:border-white/10">
                 {db.settings.invoiceFooter}
               </p>
+
+              {/* Linked Payments / Edit & Refund Section (hidden when printing) */}
+              {(() => {
+                const linkedVouchers = db.vouchers.filter((v) =>
+                  isVoucherLinkedToInvoice(v, previewDoc)
+                );
+                if (linkedVouchers.length === 0) return null;
+                return (
+                  <div className="no-print pt-3 border-t border-black/10 dark:border-white/10 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-zinc-100">
+                      <span className="inline-flex items-center gap-1.5">
+                        <History className="w-4 h-4 text-[#00A8E8]" />
+                        سجل الدفعات والتحصيلات المرتبطة ({linkedVouchers.length})
+                      </span>
+                    </div>
+                    <div className="divide-y divide-black/5 dark:divide-white/5 border border-black/10 dark:border-white/10 bg-slate-50 dark:bg-zinc-800/60">
+                      {linkedVouchers.map((v) => (
+                        <div
+                          key={v.id}
+                          className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div>
+                            <div className="font-semibold text-slate-900 dark:text-white font-mono-num">
+                              {v.number} · {v.date}
+                              <span className="mr-2 font-sans text-slate-500 dark:text-zinc-400">
+                                {v.treasuryAccountName || 'الخزينة الرئيسية'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-600 dark:text-zinc-300 mt-0.5 font-mono-num">
+                              نقدي: <strong>{formatMoney(v.amount, db.settings.currency)}</strong>
+                              {(v.discountAmount || 0) > 0 && (
+                                <span className="text-amber-700 dark:text-amber-400 mr-2">
+                                  · خصم: {formatMoney(v.discountAmount || 0, db.settings.currency)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {!isRestricted && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingVoucher(v)}
+                              className="px-2.5 py-1 text-[11px] font-bold bg-[#00A8E8] hover:bg-[#0092cb] text-white inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              تعديل / إرجاع
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -825,7 +1077,7 @@ export function InvoicesListView({
             <div className="flex items-start justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Banknote className={`w-5 h-5 ${payDoc.docType === 'sale' ? 'text-[#1E3A8A]' : 'text-[#D93B2B]'}`} />
+                  <Banknote className={`w-5 h-5 ${payDoc.docType === 'sale' ? 'text-[#17B34B]' : 'text-[#D93B2B]'}`} />
                   {payDoc.docType === 'sale' ? 'تحصيل متبقي فاتورة بيع' : 'سداد متبقي فاتورة شراء'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 font-mono-num">
@@ -849,42 +1101,98 @@ export function InvoicesListView({
             </div>
 
             <div className="space-y-3">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
-                    المبلغ المدفوع الآن
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPayAmount(String(Math.round(payDoc.remainingAmount * 100) / 100))
-                    }
-                    className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer"
-                  >
-                    سداد كامل المتبقي
-                  </button>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
+                      المبلغ المدفوع نقداً
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayAmount(String(Math.round(payDoc.remainingAmount * 100) / 100));
+                        setPayDiscount('0');
+                      }}
+                      className="text-[11px] font-bold text-[#00A8E8] hover:underline cursor-pointer"
+                    >
+                      كامل المتبقي
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
+                    autoFocus
+                  />
                 </div>
-                <input
-                  type="number"
-                  min="0"
-                  max={Math.round(payDoc.remainingAmount * 100) / 100}
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
-                  required
-                  autoFocus
-                />
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
+                      {payDoc.docType === 'sale' ? 'خصم مسموح به' : 'خصم مكتسب'}
+                    </label>
+                    {Math.round((payDoc.remainingAmount - Math.max(0, parseDecimalInput(payAmount) ?? 0)) * 100) / 100 > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPayDiscount(
+                            String(
+                              Math.max(
+                                0,
+                                Math.round((payDoc.remainingAmount - Math.max(0, parseDecimalInput(payAmount) ?? 0)) * 100) / 100
+                              )
+                            )
+                          )
+                        }
+                        className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                      >
+                        الباقي خصم
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={payDiscount}
+                    onChange={(e) => setPayDiscount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-amber-500/40 text-amber-700 dark:text-amber-400"
+                  />
+                </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">{payDoc.docType === 'sale' ? 'خصم مسموح به للعميل' : 'خصم مكتسب من المورد'}</label>
-                  <button type="button" onClick={() => setPayDiscount(String(remainingAsDiscount(payDoc.remainingAmount, Number(payAmount) || 0)))} className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer">الباقي خصم</button>
-                </div>
-                <input type="number" min="0" step="0.01" value={payDiscount} onChange={(e) => setPayDiscount(e.target.value)} className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white" />
-                <p className="text-[11px] text-slate-500 mt-1">الخصم يُخصم من متبقي الفاتورة ورصيد الحساب، والنقدي فقط يدخل/يخرج من الخزينة.</p>
-              </div>
+              {(() => {
+                const remRounded = Math.round(payDoc.remainingAmount * 100) / 100;
+                const cashVal = Math.min(Math.max(0, parseDecimalInput(payAmount) ?? 0), remRounded);
+                const discVal = Math.min(
+                  Math.max(0, parseDecimalInput(payDiscount) ?? 0),
+                  Math.max(0, Math.round((remRounded - cashVal) * 100) / 100)
+                );
+                const totalSettled = Math.round((cashVal + discVal) * 100) / 100;
+                const remainingAfter = Math.max(0, Math.round((remRounded - totalSettled) * 100) / 100);
+                return (
+                  <div className="bg-slate-50 dark:bg-zinc-800/70 border border-black/10 dark:border-white/10 p-2.5 text-xs space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-slate-600 dark:text-zinc-300">
+                        إجمالي التسوية (نقدي + خصم):
+                      </span>
+                      <strong className="font-mono-num text-emerald-700 dark:text-emerald-400">
+                        {formatMoney(totalSettled, db.settings.currency)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-600 dark:text-zinc-300">المتبقي على الفاتورة:</span>
+                      <strong className="font-mono-num text-slate-900 dark:text-white">
+                        {formatMoney(remainingAfter, db.settings.currency)}
+                      </strong>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -942,7 +1250,7 @@ export function InvoicesListView({
                 type="submit"
                 className={`px-5 py-2 text-xs font-bold text-white cursor-pointer ${
                   payDoc.docType === 'sale'
-                    ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
+                    ? 'bg-[#17B34B] hover:bg-[#149e42]'
                     : 'bg-[#D93B2B] hover:bg-[#c23123]'
                 }`}
               >
@@ -953,30 +1261,20 @@ export function InvoicesListView({
         </div>
       )}
 
-      {paymentsDoc && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print" role="dialog" aria-modal="true">
-          <div className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 p-5 space-y-3 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">دفعات فاتورة {paymentsDoc.number}</h3>
-              <button type="button" onClick={() => setPaymentsDoc(null)} className="p-1 cursor-pointer"><X className="w-4 h-4" /></button>
-            </div>
-            {linkedVouchers(db, paymentsDoc).length === 0 ? (
-              <p className="text-xs text-slate-500">لا توجد دفعات مرتبطة بهذه الفاتورة.</p>
-            ) : linkedVouchers(db, paymentsDoc).map((v) => (
-              <div key={v.id} className="flex items-center justify-between gap-3 border border-black/10 dark:border-white/10 px-3 py-2 text-xs">
-                <div>
-                  <div className="font-bold font-mono-num">{v.number} · {v.date}</div>
-                  <div className="text-slate-500">نقدي {formatMoney(v.amount, db.settings.currency)}{voucherDiscount(v) > 0 ? ` + خصم ${formatMoney(voucherDiscount(v), db.settings.currency)}` : ''} · {v.treasuryAccountName || ''}</div>
-                </div>
-                <button type="button" onClick={() => setEditVoucher(v)} className="px-2.5 py-1 text-xs font-bold border border-[#1E3A8A] text-[#1E3A8A] dark:text-amber-400 cursor-pointer whitespace-nowrap">تعديل / إرجاع</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {editVoucher && (
-        <VoucherEditModal db={db} voucher={editVoucher} onUpdateDb={onUpdateDb} onClose={() => setEditVoucher(null)} />
+      {editingVoucher && (
+        <EditVoucherModal
+          voucher={editingVoucher}
+          db={db}
+          onClose={() => setEditingVoucher(null)}
+          onSave={(updates: VoucherEditInput) => {
+            onUpdateDb((prev) => applyVoucherEdit(prev, editingVoucher, updates));
+            setPayFeedback(
+              `تم تعديل الدفعة رقم ${editingVoucher.number} وتحديث الفاتورة والخزينة والحساب بنجاح.`
+            );
+            setTimeout(() => setPayFeedback(''), 4500);
+            setEditingVoucher(null);
+          }}
+        />
       )}
     </div>
   );

@@ -12,7 +12,8 @@ export type SyncCollectionKey =
   | 'invoices'
   | 'vouchers'
   | 'warehouseOps'
-  | 'installmentPlans';
+  | 'installmentPlans'
+  | 'coupons';
 
 export interface CollectionPendingOps {
   upserts: Record<string, number>;
@@ -36,6 +37,7 @@ const SYNC_COLLECTIONS: SyncCollectionKey[] = [
   'vouchers',
   'warehouseOps',
   'installmentPlans',
+  'coupons',
 ];
 
 function createEmptyQueue(): PendingSyncQueue {
@@ -191,6 +193,7 @@ export function enqueueDatabaseDiff(prev: ErpDatabase, next: ErpDatabase): Pendi
   diffCol('vouchers', prev.vouchers, next.vouchers);
   diffCol('warehouseOps', prev.warehouseOps, next.warehouseOps);
   diffCol('installmentPlans', prev.installmentPlans, next.installmentPlans);
+  diffCol('coupons', prev.coupons, next.coupons);
 
   if (touched) {
     queue.updatedAt = Date.now();

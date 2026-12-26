@@ -354,7 +354,8 @@ export function parsePriceLineRows(rows: string[][]): ParsedPriceLineRow[] {
       const k = (colIdx.sku !== undefined ? cols[colIdx.sku] : '') || (colIdx.name !== undefined ? cols[colIdx.name] : '') || cols[0];
       if (!k) continue;
       const nameHint = colIdx.name !== undefined ? cols[colIdx.name] : undefined;
-      const qty = colIdx.qty !== undefined && cols[colIdx.qty] ? Math.max(1, parseSmartNumber(cols[colIdx.qty], 1)) : 1;
+      const rawQty = colIdx.qty !== undefined && cols[colIdx.qty] ? parseSmartNumber(cols[colIdx.qty], 1) : 1;
+      const qty = rawQty > 0 ? Math.round(rawQty * 1000) / 1000 : 1;
       const price =
         colIdx.salePrice !== undefined && cols[colIdx.salePrice] !== undefined && cols[colIdx.salePrice] !== ''
           ? Math.max(0, parseSmartNumber(cols[colIdx.salePrice], 0))
@@ -367,7 +368,8 @@ export function parsePriceLineRows(rows: string[][]): ParsedPriceLineRow[] {
     } else {
       const key = cols[0];
       if (!key) continue;
-      const qty = cols[1] !== undefined && cols[1] !== '' ? Math.max(1, parseSmartNumber(cols[1], 1)) : 1;
+      const rawQty = cols[1] !== undefined && cols[1] !== '' ? parseSmartNumber(cols[1], 1) : 1;
+      const qty = rawQty > 0 ? Math.round(rawQty * 1000) / 1000 : 1;
       const price = cols[2] !== undefined && cols[2] !== '' ? Math.max(0, parseSmartNumber(cols[2], 0)) : undefined;
       const discountPercent =
         cols[3] !== undefined && cols[3] !== ''

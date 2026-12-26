@@ -33,27 +33,16 @@ import {
   InventoryItem,
   InvoiceDocument,
   StaffUser,
+  TechnicianCoupon,
   TreasuryAccount,
   TreasuryVoucher,
   UserRole,
   Warehouse,
   WarehouseOperation,
 } from '../types/erp';
-import {
-  BOOTSTRAPPED_ADMIN_EMAIL,
-  isBootstrappedOwnerEmail,
-  isTransientNetworkError,
-  sanitizeFirestoreId,
-} from './syncUtils';
-
-export {
-  BOOTSTRAPPED_ADMIN_EMAIL,
-  isBootstrappedOwnerEmail,
-  isTransientNetworkError,
-  sanitizeFirestoreId,
-};
 
 export const WORKSPACE_ID = 'shaheen_main';
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'kadershaheen463@gmail.com';
 
 export interface CloudMember {
   uid: string;
@@ -82,6 +71,14 @@ function metaKey(col: string, id: string): string {
   return `${col}:${id}`;
 }
 
+export function sanitizeFirestoreId(rawId: string, fallbackPrefix = 'doc'): string {
+  const cleaned = String(rawId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_\-]/g, '_')
+    .slice(0, 128);
+  return cleaned || `${fallbackPrefix}_${Date.now().toString(36)}`;
+}
+
 function clip(val: unknown, maxLen: number): string {
   return String(val ?? '').slice(0, maxLen);
 }
@@ -94,6 +91,14 @@ function clipNonEmpty(val: unknown, fallback: string, maxLen: number): string {
 function num(val: unknown, fallback = 0): number {
   const n = Number(val);
   return Number.isFinite(n) ? n : fallback;
+}
+
+export function isBootstrappedOwnerEmail(user: User | null): boolean {
+  return Boolean(
+    user &&
+      user.emailVerified &&
+      user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
+  );
 }
 
 // ---- Serialization helpers matching firebase-blueprint.json & firestore.rules ----
@@ -150,6 +155,8 @@ function serializeItem(it: InventoryItem, isNew: boolean, existingMeta?: DocMeta
     unit: clipNonEmpty(it.unit, 'قطعة', 40),
     costPrice: num(it.costPrice, 0),
     salePrice: num(it.salePrice, 0),
+    semiWholesalePrice: Math.max(0, num(it.semiWholesalePrice, 0)),
+    wholesalePrice: Math.max(0, num(it.wholesalePrice, 0)),
     discountPercent: num(it.discountPercent, 0),
     minStock: num(it.minStock, 0),
     stocks: cleanStocks,
@@ -170,6 +177,10 @@ function serializeAccount(acc: Account, isNew: boolean, existingMeta?: DocMetada
     openingBalance: num(acc.openingBalance, 0),
     balance: num(acc.balance, 0),
     notes: clip(acc.notes, 500),
+    priceTier: (['retail', 'semi_wholesale', 'wholesale'].includes(acc.priceTier || '')
+      ? acc.priceTier
+      : 'retail') as 'retail' | 'semi_wholesale' | 'wholesale',
+    technicianName: clip(acc.technicianName, 120),
     createdDate: clip(acc.createdAt || todayISO(), 20),
     createdAt: !isNew && existingMeta?.createdAt ? existingMeta.createdAt : serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -215,7 +226,6 @@ function serializeInvoice(
     taxAmount: num(inv.taxAmount, 0),
     netTotal: num(inv.netTotal, 0),
     paidAmount: num(inv.paidAmount, 0),
-    settlementDiscountTotal: num(inv.settlementDiscountTotal, 0),
     remainingAmount: num(inv.remainingAmount, 0),
     notes: clip(inv.notes, 500),
     convertedToSaleId: clip(inv.convertedToSaleId, 128),
@@ -241,8 +251,8 @@ function serializeVoucher(
     number: clipNonEmpty(v.number, 'V-1', 40),
     type: v.type === 'payment' ? 'payment' : 'receipt',
     date: clipNonEmpty(v.date, todayISO(), 20),
-    amount: num(v.amount, 0),
-    settlementDiscount: num(v.settlementDiscount, 0),
+    amount: Math.max(0, num(v.amount, 0)),
+    discountAmount: Math.max(0, num(v.discountAmount, 0)),
     treasuryAccountId: clip(v.treasuryAccountId, 128),
     treasuryAccountName: clip(v.treasuryAccountName, 100),
     accountId: clip(v.accountId, 128),
@@ -332,6 +342,37 @@ function serializeInstallmentPlan(
   };
 }
 
+function serializeCoupon(
+  c: TechnicianCoupon,
+  currentUid: string,
+  isNew: boolean,
+  existingMeta?: DocMetadata
+) {
+  const id = sanitizeFirestoreId(c.id, 'cpn');
+  return {
+    id,
+    code: clipNonEmpty(c.code, 'CPN-1', 40),
+    technicianName: clipNonEmpty(c.technicianName, 'صناعي', 120),
+    technicianPhone: clip(c.technicianPhone, 40),
+    customerId: clip(c.customerId, 128),
+    customerName: clip(c.customerName, 140),
+    invoiceNumber: clip(c.invoiceNumber, 40),
+    amount: Math.max(0.01, num(c.amount, 0)),
+    status: c.status === 'paid' ? 'paid' : 'pending',
+    date: clipNonEmpty(c.date, todayISO(), 20),
+    paidDate: clip(c.paidDate, 20),
+    treasuryAccountId: clip(c.treasuryAccountId, 128),
+    notes: clip(c.notes, 500),
+    createdByUid: sanitizeFirestoreId(
+      !isNew && existingMeta?.createdByUid ? existingMeta.createdByUid : currentUid,
+      'usr'
+    ),
+    createdDate: clip(c.createdAt || todayISO(), 20),
+    createdAt: !isNew && existingMeta?.createdAt ? existingMeta.createdAt : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 // ---- Batched Commit Helper ----
 
 type BatchOp =
@@ -364,6 +405,22 @@ async function executeBatchedOps(ops: BatchOp[]): Promise<void> {
 }
 
 // ---- Workspace Initialization & Membership ----
+
+export function isTransientNetworkError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  if (msg.includes('permission') || msg.includes('insufficient')) {
+    return false;
+  }
+  return (
+    msg.includes('offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('network') ||
+    msg.includes('timeout') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('deadline') ||
+    msg.includes('aborted')
+  );
+}
 
 export async function checkWorkspaceAccess(
   workspaceId: string,
@@ -484,8 +541,8 @@ export async function initializeCloudWorkspace(
         id: workspaceId,
         ownerUid: sanitizeFirestoreId(user.uid, 'usr'),
         ownerEmail: clipNonEmpty(user.email || BOOTSTRAPPED_ADMIN_EMAIL, BOOTSTRAPPED_ADMIN_EMAIL, 160),
-        companyName: clipNonEmpty(s.companyName, 'صقر', 120),
-        licensedTo: clipNonEmpty(s.licensedTo, 'صقر', 120),
+        companyName: clipNonEmpty(s.companyName, 'شاهين', 120),
+        licensedTo: clipNonEmpty(s.licensedTo, 'شاهين', 120),
         currency: clipNonEmpty(s.currency, 'ج.م', 16),
         defaultTaxRate: num(s.defaultTaxRate, 0),
         phone: clip(s.phone, 40),
@@ -579,6 +636,15 @@ export async function initializeWorkspaceSubcollections(
       kind: 'set',
       path: ['workspaces', workspaceId, 'installmentPlans', id],
       data: serializeInstallmentPlan(plan, user.uid, true),
+    });
+  }
+  for (const coupon of initialDb.coupons || []) {
+    if (num(coupon.amount, 0) <= 0) continue;
+    const id = sanitizeFirestoreId(coupon.id, 'cpn');
+    ops.push({
+      kind: 'set',
+      path: ['workspaces', workspaceId, 'coupons', id],
+      data: serializeCoupon(coupon, user.uid, true),
     });
   }
 
@@ -721,8 +787,8 @@ export async function commitDatabaseDiff(
       kind: 'update',
       path: ['workspaces', workspaceId],
       data: {
-        companyName: clipNonEmpty(ns.companyName, 'صقر', 120),
-        licensedTo: clipNonEmpty(ns.licensedTo, 'صقر', 120),
+        companyName: clipNonEmpty(ns.companyName, 'شاهين', 120),
+        licensedTo: clipNonEmpty(ns.licensedTo, 'شاهين', 120),
         currency: clipNonEmpty(ns.currency, 'ج.م', 16),
         defaultTaxRate: num(ns.defaultTaxRate, 0),
         phone: clip(ns.phone, 40),
@@ -798,6 +864,9 @@ export async function commitDatabaseDiff(
   diffCollection('installmentPlans', prev.installmentPlans, next.installmentPlans, (p, isNew, meta) =>
     p.installments?.length ? serializeInstallmentPlan(p, currentUid, isNew, meta) : null
   );
+  diffCollection('coupons', prev.coupons || [], next.coupons || [], (c, isNew, meta) =>
+    num(c.amount, 0) > 0 ? serializeCoupon(c, currentUid, isNew, meta) : null
+  );
 
   await executeBatchedOps(ops);
 }
@@ -831,8 +900,8 @@ export async function flushPendingSyncQueue(
         kind: 'update',
         path: ['workspaces', workspaceId],
         data: {
-          companyName: clipNonEmpty(ns.companyName, 'صقر', 120),
-          licensedTo: clipNonEmpty(ns.licensedTo, 'صقر', 120),
+          companyName: clipNonEmpty(ns.companyName, 'شاهين', 120),
+          licensedTo: clipNonEmpty(ns.licensedTo, 'شاهين', 120),
           currency: clipNonEmpty(ns.currency, 'ج.م', 16),
           defaultTaxRate: num(ns.defaultTaxRate, 0),
           phone: clip(ns.phone, 40),
@@ -925,6 +994,12 @@ export async function flushPendingSyncQueue(
       (p, isNew, meta) =>
         p.installments?.length ? serializeInstallmentPlan(p, currentUid, isNew, meta) : null
     );
+    queueCollection(
+      'coupons',
+      'coupons',
+      currentDb.coupons || [],
+      (c, isNew, meta) => (num(c.amount, 0) > 0 ? serializeCoupon(c, currentUid, isNew, meta) : null)
+    );
 
     if (ops.length > 0) {
       await executeBatchedOps(ops);
@@ -956,6 +1031,7 @@ export interface LiveWorkspaceHandlers {
   onVouchers: (vouchers: TreasuryVoucher[]) => void;
   onWarehouseOps: (ops: WarehouseOperation[]) => void;
   onInstallmentPlans: (plans: InstallmentPlan[]) => void;
+  onCoupons: (coupons: TechnicianCoupon[]) => void;
   onMembers?: (members: CloudMember[]) => void;
   onJoinRequests?: (requests: CloudJoinRequest[]) => void;
 }
@@ -1082,6 +1158,8 @@ export function subscribeWorkspaceLive(
             unit: String(data.unit || 'قطعة'),
             costPrice: Number(data.costPrice ?? 0),
             salePrice: Number(data.salePrice ?? 0),
+            semiWholesalePrice: Number(data.semiWholesalePrice ?? 0) > 0 ? Number(data.semiWholesalePrice) : undefined,
+            wholesalePrice: Number(data.wholesalePrice ?? 0) > 0 ? Number(data.wholesalePrice) : undefined,
             discountPercent: Number(data.discountPercent ?? 0),
             minStock: Number(data.minStock ?? 0),
             stocks: (data.stocks as Record<string, number>) || {},
@@ -1115,6 +1193,11 @@ export function subscribeWorkspaceLive(
             openingBalance: Number(data.openingBalance ?? 0),
             balance: Number(data.balance ?? 0),
             notes: String(data.notes || ''),
+            priceTier:
+              data.priceTier === 'wholesale' || data.priceTier === 'semi_wholesale'
+                ? data.priceTier
+                : 'retail',
+            technicianName: String(data.technicianName || '') || undefined,
             createdAt: String(data.createdDate || todayISO()),
           };
         });
@@ -1154,7 +1237,6 @@ export function subscribeWorkspaceLive(
             taxAmount: Number(data.taxAmount ?? 0),
             netTotal: Number(data.netTotal ?? 0),
             paidAmount: Number(data.paidAmount ?? 0),
-            settlementDiscountTotal: Number(data.settlementDiscountTotal ?? 0),
             remainingAmount: Number(data.remainingAmount ?? 0),
             notes: String(data.notes || ''),
             convertedToSaleId: String(data.convertedToSaleId || '') || undefined,
@@ -1186,7 +1268,7 @@ export function subscribeWorkspaceLive(
             type: data.type === 'payment' ? 'payment' : 'receipt',
             date: String(data.date || todayISO()),
             amount: Number(data.amount ?? 0),
-            settlementDiscount: Number(data.settlementDiscount ?? 0),
+            discountAmount: Number(data.discountAmount ?? 0) > 0 ? Number(data.discountAmount) : undefined,
             treasuryAccountId: String(data.treasuryAccountId || '') || undefined,
             treasuryAccountName: String(data.treasuryAccountName || '') || undefined,
             accountId: String(data.accountId || '') || undefined,
@@ -1268,6 +1350,42 @@ export function subscribeWorkspaceLive(
         handlers.onInstallmentPlans(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, instPath)
+    )
+  );
+
+  // 10b. Technician Coupons
+  const couponsPath = `${wsPath}/coupons`;
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'workspaces', workspaceId, 'coupons'), limit(500)),
+      (snap) => {
+        const list: TechnicianCoupon[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          docMetaStore.set(metaKey('coupons', d.id), {
+            createdAt: data.createdAt as Timestamp | undefined,
+            createdByUid: data.createdByUid as string | undefined,
+          });
+          return {
+            id: String(data.id || d.id),
+            code: String(data.code || ''),
+            technicianName: String(data.technicianName || ''),
+            technicianPhone: String(data.technicianPhone || '') || undefined,
+            customerId: String(data.customerId || '') || undefined,
+            customerName: String(data.customerName || '') || undefined,
+            invoiceNumber: String(data.invoiceNumber || '') || undefined,
+            amount: Number(data.amount ?? 0),
+            status: data.status === 'paid' ? 'paid' : 'pending',
+            date: String(data.date || todayISO()),
+            paidDate: String(data.paidDate || '') || undefined,
+            treasuryAccountId: String(data.treasuryAccountId || '') || undefined,
+            notes: String(data.notes || ''),
+            createdAt: String(data.createdDate || todayISO()),
+          };
+        });
+        list.sort((a, b) => b.date.localeCompare(a.date) || b.code.localeCompare(a.code));
+        handlers.onCoupons(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, couponsPath)
     )
   );
 

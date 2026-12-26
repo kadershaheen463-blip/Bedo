@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, CheckCircle2, ClipboardCheck, Search, SlidersVertical } from 'lucide-react';
-import { getNextDocNumber, todayISO, uid } from '../store/erpStore';
-import { applyWarehouseOpToItems, buildWarehouseOpLines } from '../lib/warehouseOps';
-import { ErpDatabase, WarehouseOpType, WarehouseOperation } from '../types/erp';
+import { getNextDocNumber, parseDecimalInput, roundQty, todayISO, uid } from '../store/erpStore';
+import { ErpDatabase, WarehouseOpLine, WarehouseOpType, WarehouseOperation } from '../types/erp';
 
 interface WarehouseOpsViewProps {
   db: ErpDatabase;
@@ -19,6 +18,7 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
   const [notes, setNotes] = useState('');
   const [itemSearch, setItemSearch] = useState('');
   const [inputs, setInputs] = useState<Record<string, number>>({});
+  const [rawInputs, setRawInputs] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
 
   const filteredItems = useMemo(() => {
@@ -38,7 +38,7 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
         title: 'جرد مخزن ومطابقة الأرصدة',
         subtitle: 'أدخل الكمية الفعلية المعدودة وسيتم تحديث رصيد المخزن تلقائياً بالزيادة أو العجز.',
         actionLabel: 'اعتماد الجرد الفعلي',
-        color: 'bg-[#1E40AF]',
+        color: 'bg-[#0B878F]',
       };
     }
     if (opType === 'transfer') {
@@ -46,14 +46,14 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
         title: 'تحويل بضاعة بين المخازن',
         subtitle: 'اختر المخزن المصدر والمخزن المستلم وحدد الكميات المراد تحويلها.',
         actionLabel: 'تنفيذ التحويل المخزني',
-        color: 'bg-[#1E40AF]',
+        color: 'bg-[#0B878F]',
       };
     }
     return {
       title: 'تسوية مخزن',
       subtitle: 'تعديل رصيد المخزن بالزيادة (+) أو النقصان (-) لمعالجة التالف أو الهدايا.',
       actionLabel: 'حفظ التسوية المخزنية',
-      color: 'bg-[#274690]',
+      color: 'bg-[#00A878]',
     };
   }, [opType]);
 
@@ -64,7 +64,45 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
       return;
     }
 
-    const lines = buildWarehouseOpLines(db.items, warehouseId, opType, inputs);
+    const lines: WarehouseOpLine[] = [];
+    db.items.forEach((itm) => {
+      const sysQty = itm.stocks[warehouseId] ?? 0;
+      const val = inputs[itm.id];
+      if (val === undefined) return;
+
+      if (opType === 'stocktake') {
+        if (roundQty(val) !== roundQty(sysQty)) {
+          lines.push({
+            itemId: itm.id,
+            itemName: itm.name,
+            systemQty: roundQty(sysQty),
+            actualQty: roundQty(val),
+            diff: roundQty(val - sysQty),
+          });
+        }
+      } else if (opType === 'transfer') {
+        if (val > 0) {
+          lines.push({
+            itemId: itm.id,
+            itemName: itm.name,
+            systemQty: roundQty(sysQty),
+            actualQty: roundQty(val),
+            diff: roundQty(-val),
+          });
+        }
+      } else {
+        // adjust: val is adjustment delta (+ or -)
+        if (val !== 0) {
+          lines.push({
+            itemId: itm.id,
+            itemName: itm.name,
+            systemQty: roundQty(sysQty),
+            actualQty: roundQty(sysQty + val),
+            diff: roundQty(val),
+          });
+        }
+      }
+    });
 
     if (lines.length === 0) {
       setFeedback('لم يتم تعديل أي كميات لتنفيذ العملية.');
@@ -96,7 +134,32 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
         createdAt: todayISO(),
       };
 
-      const nextItems = applyWarehouseOpToItems(prev.items, lines, opType, warehouseId, targetWarehouseId);
+      const nextItems = prev.items.map((itm) => {
+        const line = lines.find((l) => l.itemId === itm.id);
+        if (!line) return itm;
+        const curr = itm.stocks[warehouseId] ?? 0;
+        if (opType === 'stocktake') {
+          return {
+            ...itm,
+            stocks: { ...itm.stocks, [warehouseId]: roundQty(line.actualQty) },
+          };
+        }
+        if (opType === 'transfer') {
+          const targetCurr = itm.stocks[targetWarehouseId] ?? 0;
+          return {
+            ...itm,
+            stocks: {
+              ...itm.stocks,
+              [warehouseId]: roundQty(curr - line.actualQty),
+              [targetWarehouseId]: roundQty(targetCurr + line.actualQty),
+            },
+          };
+        }
+        return {
+          ...itm,
+          stocks: { ...itm.stocks, [warehouseId]: roundQty(curr + line.diff) },
+        };
+      });
 
       return {
         ...prev,
@@ -106,6 +169,7 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
     });
 
     setInputs({});
+    setRawInputs({});
     setNotes('');
     setFeedback('تم تنفيذ العملية المخزنية وتحديث الأرصدة بنجاح.');
     setTimeout(() => setFeedback(''), 3500);
@@ -117,9 +181,9 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
       <div className="bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          {opType === 'stocktake' && <ClipboardCheck className="w-7 h-7 text-[#1E40AF]" />}
-          {opType === 'transfer' && <ArrowLeftRight className="w-7 h-7 text-[#1E40AF]" />}
-          {opType === 'adjust' && <SlidersVertical className="w-7 h-7 text-[#274690]" />}
+          {opType === 'stocktake' && <ClipboardCheck className="w-7 h-7 text-[#0B878F]" />}
+          {opType === 'transfer' && <ArrowLeftRight className="w-7 h-7 text-[#0B878F]" />}
+          {opType === 'adjust' && <SlidersVertical className="w-7 h-7 text-[#00A878]" />}
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">{meta.title}</h2>
             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">{meta.subtitle}</p>
@@ -144,6 +208,7 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
               onChange={(e) => {
                 setWarehouseId(e.target.value);
                 setInputs({});
+                setRawInputs({});
               }}
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
             >
@@ -237,14 +302,15 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
               {filteredItems.map((itm) => {
                 const sysQty = itm.stocks[warehouseId] ?? 0;
                 const val = inputs[itm.id];
-                const afterQty =
+                const afterQty = roundQty(
                   val === undefined
                     ? sysQty
                     : opType === 'stocktake'
                       ? val
                       : opType === 'transfer'
                         ? sysQty - val
-                        : sysQty + val;
+                        : sysQty + val
+                );
 
                 return (
                   <tr key={itm.id}>
@@ -257,30 +323,40 @@ export function WarehouseOpsView({ db, opType, onUpdateDb }: WarehouseOpsViewPro
                     <td className="py-2.5 px-4 text-center font-mono-num">{sysQty}</td>
                     <td className="py-2.5 px-4 text-center">
                       <input
-                        type="number"
-                        min={opType === 'adjust' ? undefined : 0}
+                        type="text"
+                        inputMode="decimal"
+                        dir="ltr"
                         placeholder={
                           opType === 'stocktake'
-                            ? String(sysQty)
-                            : opType === 'transfer'
-                              ? '0'
-                              : '0'
+                            ? String(roundQty(sysQty))
+                            : '0'
                         }
-                        value={val ?? ''}
+                        value={rawInputs[itm.id] ?? (val !== undefined ? String(val) : '')}
                         onChange={(e) => {
                           const raw = e.target.value;
-                          if (raw === '') {
+                          setRawInputs((prev) => ({ ...prev, [itm.id]: raw }));
+                          if (raw.trim() === '') {
                             setInputs((prev) => {
                               const copy = { ...prev };
                               delete copy[itm.id];
                               return copy;
                             });
-                          } else {
-                            setInputs((prev) => ({
-                              ...prev,
-                              [itm.id]: Number(raw) || 0,
-                            }));
+                            return;
                           }
+                          const parsed = parseDecimalInput(raw);
+                          if (parsed === null) return;
+                          const safeVal = opType === 'adjust' ? parsed : Math.max(0, parsed);
+                          setInputs((prev) => ({
+                            ...prev,
+                            [itm.id]: roundQty(safeVal),
+                          }));
+                        }}
+                        onBlur={() => {
+                          setRawInputs((prev) => {
+                            const copy = { ...prev };
+                            delete copy[itm.id];
+                            return copy;
+                          });
                         }}
                         className="w-28 px-2.5 py-1 text-sm font-mono-num text-center bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
                       />

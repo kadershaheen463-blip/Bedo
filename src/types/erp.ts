@@ -33,6 +33,8 @@ export type WorkspaceTabType =
   | 'warehouse_transfer'
   | 'warehouse_adjust'
   | 'installments'
+  | 'coupons'
+  | 'stats'
   | 'report_daily'
   | 'report_sales'
   | 'report_pnl'
@@ -76,11 +78,15 @@ export interface InventoryItem {
   unit: string;
   costPrice: number;
   salePrice: number;
+  semiWholesalePrice?: number;
+  wholesalePrice?: number;
   discountPercent?: number;
   minStock: number;
   stocks: Record<string, number>;
   createdAt: string;
 }
+
+export type PriceTier = 'retail' | 'semi_wholesale' | 'wholesale';
 
 export type AccountType = 'customer' | 'supplier';
 
@@ -93,6 +99,8 @@ export interface Account {
   openingBalance: number;
   balance: number;
   notes: string;
+  priceTier?: PriceTier;
+  technicianName?: string;
   createdAt: string;
 }
 
@@ -134,12 +142,30 @@ export interface InvoiceDocument {
   taxAmount: number;
   netTotal: number;
   paidAmount: number;
-  /** خصم مسموح به/مكتسب عند التحصيل أو السداد (لا يدخل الخزينة) */
-  settlementDiscountTotal?: number;
   remainingAmount: number;
   notes: string;
   convertedToSaleId?: string;
   createdAt: string;
+}
+
+export interface HeldInvoice {
+  id: string;
+  docType: InvoiceDocType;
+  label: string;
+  date: string;
+  savedAt: string;
+  warehouseId: string;
+  accountId: string;
+  accountName: string;
+  treasuryAccountId?: string;
+  priceTier: PriceTier;
+  taxRate: number;
+  globalDiscountPct: string;
+  paidAmount: string;
+  paidTouched: boolean;
+  notes: string;
+  lines: InvoiceLine[];
+  netTotal: number;
 }
 
 export type VoucherType = 'receipt' | 'payment';
@@ -150,8 +176,7 @@ export interface TreasuryVoucher {
   type: VoucherType;
   date: string;
   amount: number;
-  /** خصم مسموح به/مكتسب: يُخصم من رصيد الحساب دون حركة نقدية في الخزينة */
-  settlementDiscount?: number;
+  discountAmount?: number;
   treasuryAccountId?: string;
   treasuryAccountName?: string;
   accountId?: string;
@@ -210,6 +235,25 @@ export interface InstallmentPlan {
   createdAt: string;
 }
 
+export type CouponStatus = 'pending' | 'paid';
+
+export interface TechnicianCoupon {
+  id: string;
+  code: string;
+  technicianName: string;
+  technicianPhone?: string;
+  customerId?: string;
+  customerName?: string;
+  invoiceNumber?: string;
+  amount: number;
+  status: CouponStatus;
+  date: string;
+  paidDate?: string;
+  treasuryAccountId?: string;
+  notes: string;
+  createdAt: string;
+}
+
 export interface ErpDatabase {
   settings: CompanySettings;
   users: StaffUser[];
@@ -221,4 +265,5 @@ export interface ErpDatabase {
   vouchers: TreasuryVoucher[];
   warehouseOps: WarehouseOperation[];
   installmentPlans: InstallmentPlan[];
+  coupons: TechnicianCoupon[];
 }

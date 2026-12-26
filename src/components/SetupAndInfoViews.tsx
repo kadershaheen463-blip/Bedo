@@ -137,6 +137,7 @@ export function SetupView({
           vouchers: parsed.vouchers ?? [],
           warehouseOps: parsed.warehouseOps ?? [],
           installmentPlans: parsed.installmentPlans ?? [],
+          coupons: Array.isArray(parsed.coupons) ? parsed.coupons : [],
         };
         onUpdateDb(() => nextDb);
         setForm(nextDb.settings);
@@ -278,7 +279,7 @@ export function SetupView({
                 type="number"
                 min="0"
                 max="100"
-                step="0.5"
+                step="any"
                 value={form.defaultTaxRate}
                 onChange={(e) =>
                   setForm({ ...form, defaultTaxRate: Number(e.target.value) || 0 })

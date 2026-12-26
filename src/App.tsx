@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { Cloud, Headphones, Handshake, KeyRound, LayoutGrid, LogOut, Plus, RefreshCw, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { auth } from './firebase';
@@ -22,10 +22,6 @@ import {
   getSupportConfig,
   getUserProfile,
   isLicenseExpired,
-  buildWhatsAppUrl,
-  formatPlanPrice,
-  getPlanLabel,
-  priceForPlan,
   saveMemberUserProfile,
 } from './lib/licensing';
 import {
@@ -37,53 +33,24 @@ import {
   loadPendingSyncQueue,
   markOfflineReadyDevice,
 } from './lib/offlineSyncQueue';
-import { getExpiryNotice } from './lib/subscriptionPlans';
-import { daysUntilExpiry } from './lib/licenseAdmin';
+import { AccountsView } from './components/AccountsView';
 import { CloudSyncGate, LicenseGateStatus } from './components/CloudSyncGate';
+import { CouponsView } from './components/CouponsView';
+import { DocumentEditorView } from './components/DocumentEditorView';
 import { SahlBrandIcon } from './components/ErpLogo';
 import { HomeTileLauncher } from './components/HomeTileLauncher';
+import { InstallmentsView } from './components/InstallmentsView';
+import { InventoryView } from './components/InventoryView';
+import { InvoicesListView } from './components/InvoicesListView';
+import { LicensesAdminView } from './components/LicensesAdminView';
 import { LoginScreen } from './components/LoginScreen';
-import { OfflineIndicator, PWAInstallBanner, PWAInstallButton } from './components/PWAControls';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { POLO_PLUMBING_ITEMS } from './data/poloCatalog';
-
-// Heavy workspace views load on demand so the first paint (login + home)
-// does not pay for every module — including the spreadsheet library — upfront.
-const AccountsView = lazy(() =>
-  import('./components/AccountsView').then((m) => ({ default: m.AccountsView })),
-);
-const DocumentEditorView = lazy(() =>
-  import('./components/DocumentEditorView').then((m) => ({ default: m.DocumentEditorView })),
-);
-const InstallmentsView = lazy(() =>
-  import('./components/InstallmentsView').then((m) => ({ default: m.InstallmentsView })),
-);
-const InventoryView = lazy(() =>
-  import('./components/InventoryView').then((m) => ({ default: m.InventoryView })),
-);
-const InvoicesListView = lazy(() =>
-  import('./components/InvoicesListView').then((m) => ({ default: m.InvoicesListView })),
-);
-const LicensesAdminView = lazy(() =>
-  import('./components/LicensesAdminView').then((m) => ({ default: m.LicensesAdminView })),
-);
-const ReportsView = lazy(() =>
-  import('./components/ReportsView').then((m) => ({ default: m.ReportsView })),
-);
-const SetupView = lazy(() =>
-  import('./components/SetupAndInfoViews').then((m) => ({ default: m.SetupView })),
-);
-const QuickTourView = lazy(() =>
-  import('./components/SetupAndInfoViews').then((m) => ({ default: m.QuickTourView })),
-);
-const SupportAndLicenseView = lazy(() =>
-  import('./components/SetupAndInfoViews').then((m) => ({ default: m.SupportAndLicenseView })),
-);
-const TreasuryView = lazy(() =>
-  import('./components/TreasuryView').then((m) => ({ default: m.TreasuryView })),
-);
-const WarehouseOpsView = lazy(() =>
-  import('./components/WarehouseOpsView').then((m) => ({ default: m.WarehouseOpsView })),
-);
+import { ReportsView } from './components/ReportsView';
+import { QuickTourView, SetupView, SupportAndLicenseView } from './components/SetupAndInfoViews';
+import { SystemStatsView } from './components/SystemStatsView';
+import { TreasuryView } from './components/TreasuryView';
+import { WarehouseOpsView } from './components/WarehouseOpsView';
 import {
   DEFAULT_OWNER_WORKSPACE_ID,
   getRoleLabel,
@@ -103,7 +70,7 @@ const CLOUD_CACHE_KEY = 'shaheen_cloud_auth_cache_v1';
 const INITIAL_TAB: WorkspaceTab = {
   id: 'tab_home',
   type: 'home',
-  title: 'ابدأ مع صقر',
+  title: 'ابدأ مع شاهين',
   pinned: true,
 };
 
@@ -115,14 +82,13 @@ function canRoleAccess(role: UserRole, tabType: WorkspaceTabType, isSuperAdmin =
       'home',
       'inventory',
       'accounts',
-      'treasury',
       'invoices',
       'doc_sale',
       'doc_sale_return',
       'doc_quote',
       'voucher_receipt',
       'installments',
-      'report_daily',
+      'coupons',
       'tour',
       'support',
     ];
@@ -198,7 +164,6 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState<string>(INITIAL_TAB.id);
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
   const [roleNotice, setRoleNotice] = useState('');
-  const [expiryNoticeDismissedFor, setExpiryNoticeDismissedFor] = useState('');
   const [clockText, setClockText] = useState(() =>
     new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   );
@@ -552,6 +517,12 @@ export default function App() {
           ),
         }));
       },
+      onCoupons: (coupons) => {
+        setDb((prev) => ({
+          ...prev,
+          coupons: applyPendingQueueOverlay('coupons', coupons, prev.coupons || []),
+        }));
+      },
       onMembers: (members) => setCloudMembers(members),
       onJoinRequests: (reqs) => setJoinRequests(reqs),
     });
@@ -570,6 +541,7 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.dataset.theme = theme;
     if (theme === 'light') {
       root.classList.remove('dark');
     } else {
@@ -636,8 +608,18 @@ export default function App() {
         setActiveTabId(existingEdit.id);
         return;
       }
+    } else if (payload?.sectionKey) {
+      const existingSection = tabs.find(
+        (t) => t.type === type && t.payload?.sectionKey === payload.sectionKey
+      );
+      if (existingSection) {
+        setActiveTabId(existingSection.id);
+        return;
+      }
     } else if (!allowDuplicate) {
-      const existing = tabs.find((t) => t.type === type && !t.payload?.editingInvoiceId);
+      const existing = tabs.find(
+        (t) => t.type === type && !t.payload?.editingInvoiceId && !t.payload?.sectionKey
+      );
       if (existing) {
         setActiveTabId(existing.id);
         return;
@@ -740,7 +722,6 @@ export default function App() {
           onAccessGranted={handleAccessGranted}
         />
         <OfflineIndicator pendingSyncCount={pendingSyncCount} />
-        <PWAInstallBanner />
       </>
     );
   }
@@ -755,7 +736,6 @@ export default function App() {
           onCloudSignOut={firebaseUser ? handleCloudSignOut : undefined}
         />
         <OfflineIndicator pendingSyncCount={pendingSyncCount} />
-        <PWAInstallBanner />
       </>
     );
   }
@@ -771,72 +751,69 @@ export default function App() {
           ? 'workspace-textured-emerald text-white'
           : 'workspace-textured-dark text-white';
 
-  const topMenuItems: { label: string; type: WorkspaceTabType; title: string }[] = [
-    { label: 'برنامج صقر', type: 'home', title: 'ابدأ مع صقر' },
-    { label: 'البضاعة', type: 'inventory', title: 'البضاعة والأصناف' },
-    { label: 'الحسابات', type: 'accounts', title: 'الحسابات' },
-    { label: 'الخزينة', type: 'treasury', title: 'الخزينة' },
-    { label: 'الفواتير', type: 'invoices', title: 'سجل الفواتير' },
-    { label: 'تقارير', type: 'report_sales', title: 'تحليل المبيعات' },
-    { label: 'الأرباح', type: 'report_pnl', title: 'الأرباح والخسائر' },
-    { label: 'تقسيط', type: 'installments', title: 'نظام التقسيط' },
-    { label: 'مساعدة', type: 'tour', title: 'أهلاً بكم' },
-    { label: 'اشتراكي', type: 'setup', title: 'إعداد صقر' },
-    ...(isSuperAdmin
-      ? [{ label: 'التراخيص', type: 'licenses' as WorkspaceTabType, title: 'إدارة التراخيص والمبيعات' }]
-      : []),
-  ];
+  const headerShellClass =
+    theme === 'light'
+      ? 'bg-white text-slate-900 border-b border-black/15'
+      : theme === 'slate'
+        ? 'bg-[#0b1120] text-zinc-100 border-b border-white/10'
+        : theme === 'emerald'
+          ? 'bg-[#0a1713] text-zinc-100 border-b border-white/10'
+          : 'bg-[#14171a] text-zinc-100 border-b border-white/10';
 
-  const expiryNotice = getExpiryNotice(activeLicense);
-  const expiryNoticeKey = activeLicense
-    ? `${activeLicense.code}:${activeLicense.expiresAt}:${new Date().toISOString().slice(0, 10)}`
-    : '';
-  const showExpiryNotice =
-    expiryNotice.level !== 'none' && expiryNoticeDismissedFor !== expiryNoticeKey;
-  const renewalPlan = activeLicense?.plan === 'trial' ? 'monthly' : activeLicense?.plan;
-  const trialDaysLeft =
-    activeLicense?.plan === 'trial' && activeLicense.status === 'active'
-      ? daysUntilExpiry(activeLicense)
-      : null;
-  const renewalWhatsAppUrl =
-    showExpiryNotice && supportConfig.whatsappPhone && renewalPlan
-      ? buildWhatsAppUrl(
-          supportConfig.whatsappPhone,
-          `السلام عليكم، أرغب في ${activeLicense!.plan === 'trial' ? 'الاشتراك في' : 'تجديد اشتراك'} صقر (${getPlanLabel(renewalPlan)}) للشركة ${db.settings.companyName}. الكود: ${activeLicense!.code}، ينتهي: ${activeLicense!.expiresAt}، السعر: ${formatPlanPrice(priceForPlan(supportConfig, renewalPlan), supportConfig.currency)}.`
-        )
-      : '';
+  const activeTabClass =
+    theme === 'light'
+      ? 'bg-white text-slate-950 border-black/15'
+      : theme === 'slate'
+        ? 'bg-[#111827] text-white border-white/15'
+        : theme === 'emerald'
+          ? 'bg-[#10201b] text-white border-white/15'
+          : 'bg-[#1c1e21] text-white border-white/15';
+
+  const isCashier = activeUser.role === 'cashier';
+
+  const topMenuItems: { label: string; type: WorkspaceTabType; title: string }[] = (
+    [
+      { label: 'برنامج شاهين', type: 'home', title: 'ابدأ مع شاهين' },
+      { label: 'البضاعة', type: 'inventory', title: 'البضاعة والأصناف' },
+      { label: 'الحسابات', type: 'accounts', title: 'الحسابات' },
+      { label: 'الخزينة', type: 'treasury', title: 'الخزينة' },
+      { label: 'الفواتير', type: 'invoices', title: 'سجل الفواتير' },
+      { label: 'إحصائيات النظام', type: 'stats', title: 'إحصائيات النظام' },
+      { label: 'تقارير', type: 'report_sales', title: 'تحليل المبيعات' },
+      { label: 'الأرباح', type: 'report_pnl', title: 'الأرباح والخسائر' },
+      { label: 'تقسيط', type: 'installments', title: 'نظام التقسيط' },
+      { label: 'كبونات الصناعية', type: 'coupons', title: 'كبونات الصناعية' },
+      { label: 'مساعدة', type: 'tour', title: 'أهلاً بكم' },
+      { label: 'اشتراكي', type: 'setup', title: 'إعداد شاهين' },
+      ...(isSuperAdmin
+        ? [{ label: 'التراخيص', type: 'licenses' as WorkspaceTabType, title: 'إدارة التراخيص والمبيعات' }]
+        : []),
+    ] as { label: string; type: WorkspaceTabType; title: string }[]
+  ).filter((item) => canRoleAccess(activeUser.role, item.type, isSuperAdmin));
 
   return (
     <div className={`min-h-screen flex flex-col ${workspaceBgClass}`}>
       {/* Desktop-style Header Shell */}
-      <header className="no-print bg-white dark:bg-[#f2f4f7] text-slate-900 border-b border-black/15">
+      <header className={`no-print ${headerShellClass}`}>
         {/* Title & License Info Row */}
-        <div className="px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 border-b border-black/10 text-xs">
-          <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-800">
-            <span className="inline-flex items-center gap-1.5 text-[#1E3A8A] font-bold">
+        <div className="px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 text-xs">
+          <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-800 dark:text-zinc-200">
+            <span className="inline-flex items-center gap-1.5 text-[#17B34B] font-bold">
               <SahlBrandIcon className="w-4 h-4" />
-              صقر لإدارة الأعمال
+              شاهين لإدارة الأعمال
             </span>
-            <span className="text-slate-400">||</span>
+            <span className="text-slate-400 dark:text-zinc-600">||</span>
             <span>نسخة مرخصة لـ : {db.settings.licensedTo}</span>
-            <span className="text-slate-400">||</span>
+            <span className="text-slate-400 dark:text-zinc-600">||</span>
             <span>الشركة : {db.settings.companyName}</span>
-            <span className="text-slate-400">||</span>
+            <span className="text-slate-400 dark:text-zinc-600">||</span>
             <span>
               المستخدم : {activeUser.name} ({getRoleLabel(activeUser.role)})
             </span>
-            {trialDaysLeft !== null && trialDaysLeft >= 0 && (
-              <>
-                <span className="text-slate-400">||</span>
-                <span className="bg-amber-100 text-amber-900 border border-amber-400 px-2 py-0.5">
-                  التجربة المجانية: متبقي {trialDaysLeft} {trialDaysLeft === 1 ? 'يوم' : 'أيام'} (حتى {activeLicense!.expiresAt})
-                </span>
-              </>
-            )}
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             {!isOnline ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 border border-amber-400">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-500/20 px-2 py-0.5 border border-amber-400 dark:border-amber-500/40">
                 <WifiOff className="w-3.5 h-3.5" />
                 {pendingSyncCount > 0
                   ? `بدون إنترنت · حفظ محلي (${pendingSyncCount} بانتظار المزامنة)`
@@ -846,7 +823,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setOfflineWorkMode(false)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-800 bg-sky-100 hover:bg-sky-200 px-2 py-0.5 border border-sky-400 cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-800 dark:text-sky-200 bg-sky-100 dark:bg-sky-500/20 hover:bg-sky-200 dark:hover:bg-sky-500/30 px-2 py-0.5 border border-sky-400 dark:border-sky-500/40 cursor-pointer"
               >
                 <Cloud className="w-3.5 h-3.5" />
                 {pendingSyncCount > 0
@@ -861,7 +838,7 @@ export default function App() {
                   setAccessVersion((v) => v + 1);
                   void runSyncFlush();
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 border border-amber-400 cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-500/20 hover:bg-amber-200 dark:hover:bg-amber-500/30 px-2 py-0.5 border border-amber-400 dark:border-amber-500/40 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncingQueue ? 'animate-spin' : ''}`} />
                 {isSyncingQueue
@@ -871,12 +848,12 @@ export default function App() {
                     : 'إعادة الاتصال بالسحابة'}
               </button>
             ) : (
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-700">
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                 <Cloud className="w-3.5 h-3.5" />
                 مزامنة فورية ({Math.max(1, cloudMembers.length)} أجهزة)
               </span>
             )}
-            <span className="text-[11px] font-mono-num text-slate-500">
+            <span className="text-[11px] font-mono-num text-slate-500 dark:text-zinc-400">
               العملة: {db.settings.currency}
             </span>
             <PWAInstallButton variant="header" />
@@ -894,7 +871,7 @@ export default function App() {
         {/* Classic ERP Menu Strip */}
         <nav
           aria-label="القائمة الرئيسية"
-          className="px-4 py-1.5 flex items-center gap-4 overflow-x-auto border-b border-black/10 text-[13px] font-semibold text-slate-700"
+          className="px-4 py-1.5 flex items-center gap-4 overflow-x-auto border-b border-black/10 dark:border-white/10 text-[13px] font-semibold text-slate-700 dark:text-zinc-200"
         >
           {topMenuItems.map((item) => {
             const isActive = activeTab.type === item.type;
@@ -905,8 +882,8 @@ export default function App() {
                 onClick={() => openTab(item.type, item.title)}
                 className={`whitespace-nowrap shrink-0 px-1.5 py-0.5 transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-[#1E3A8A] underline underline-offset-4'
-                    : 'hover:text-slate-950 hover:underline underline-offset-4'
+                    ? 'text-[#17B34B] dark:text-[#2dd468] underline underline-offset-4'
+                    : 'hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4'
                 }`}
               >
                 {item.label}
@@ -928,40 +905,23 @@ export default function App() {
             <span>{syncBannerMsg}</span>
           </div>
         )}
-        {showExpiryNotice && (
-          <div
-            role="alert"
-            className={`${expiryNotice.level === 'soon' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600 text-white'} px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2`}
-          >
-            <span>⚠️ {expiryNotice.message}</span>
-            <span className="inline-flex items-center gap-2">
-              {renewalWhatsAppUrl && (
-                <a href={renewalWhatsAppUrl} target="_blank" rel="noreferrer" className="px-3 py-1 bg-slate-950 text-white text-[11px] font-bold">
-                  تجديد عبر واتساب
-                </a>
-              )}
-              <button type="button" onClick={() => setExpiryNoticeDismissedFor(expiryNoticeKey)} className="px-2 py-1 border border-current text-[11px] font-bold cursor-pointer">
-                تذكيرني بكرة
-              </button>
-            </span>
-          </div>
-        )}
         {isCloudAdmin && joinRequests.length > 0 && (
           <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-xs font-bold flex items-center justify-between gap-2">
             <span>يوجد {joinRequests.length} طلب انضمام جهاز جديد للمزامنة السحابية</span>
             <button
               type="button"
-              onClick={() => openTab('setup', 'إعداد صقر')}
+              onClick={() => openTab('setup', 'إعداد شاهين')}
               className="px-2.5 py-0.5 bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
             >
               مراجعة الطلبات
             </button>
           </div>
         )}
-        {activeWorkspaceId === DEFAULT_OWNER_WORKSPACE_ID &&
+        {!isCashier &&
+          activeWorkspaceId === DEFAULT_OWNER_WORKSPACE_ID &&
           cloudItemsReady &&
           !db.items.some((it) => it.id.startsWith('itm_polo_')) && (
-          <div className="bg-[#A16207] text-white px-4 py-1.5 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-[#00A8E8] text-white px-4 py-1.5 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
             <span>
               قائمة أصناف بولو إيجيبت وبروج وأوستن (499 صنف سباكة) جاهزة للإضافة للبضاعة ومزامنتها لجميع الأجهزة
             </span>
@@ -992,7 +952,8 @@ export default function App() {
             </button>
           </div>
         )}
-        {activeWorkspaceId === DEFAULT_OWNER_WORKSPACE_ID &&
+        {!isCashier &&
+          activeWorkspaceId === DEFAULT_OWNER_WORKSPACE_ID &&
           cloudItemsReady &&
           db.items.some((it) => {
             if (!it.id.startsWith('itm_polo_') || it.salePrice <= 0) return false;
@@ -1027,7 +988,11 @@ export default function App() {
           )}
 
         {/* MDI Document Tabs Bar */}
-        <div className="px-3 pt-1.5 bg-[#e5e8ec] flex items-center gap-1 overflow-x-auto relative">
+        <div
+          className={`px-3 pt-1.5 flex items-center gap-1 overflow-x-auto relative ${
+            theme === 'light' ? 'bg-[#e5e8ec]' : 'bg-black/35'
+          }`}
+        >
           {tabs.map((tab) => {
             const isActive = tab.id === activeTab.id;
             return (
@@ -1035,8 +1000,10 @@ export default function App() {
                 key={tab.id}
                 className={`group flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold border-t border-x transition-colors whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'bg-white text-slate-950 border-black/15'
-                    : 'bg-[#d7dbe0] text-slate-700 border-black/10 hover:bg-[#dfe3e8]'
+                    ? activeTabClass
+                    : theme === 'light'
+                      ? 'bg-[#d7dbe0] text-slate-700 border-black/10 hover:bg-[#dfe3e8]'
+                      : 'bg-white/[0.06] text-zinc-300 border-white/10 hover:bg-white/[0.11]'
                 }`}
               >
                 <button
@@ -1051,7 +1018,9 @@ export default function App() {
                     type="button"
                     onClick={() => closeTab(tab.id)}
                     aria-label={`إغلاق ${tab.title}`}
-                    className="p-0.5 text-slate-500 hover:text-rose-600 cursor-pointer"
+                    className={`p-0.5 hover:text-rose-500 cursor-pointer ${
+                      theme === 'light' ? 'text-slate-500' : 'text-zinc-400'
+                    }`}
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1064,7 +1033,11 @@ export default function App() {
             type="button"
             onClick={() => setIsQuickMenuOpen((prev) => !prev)}
             title="فتح مستند أو شاشة جديدة"
-            className="w-7 h-7 mb-0.5 flex items-center justify-center bg-[#cfd5dc] hover:bg-[#bfc7d0] text-slate-800 border border-black/10 shrink-0 cursor-pointer"
+            className={`w-7 h-7 mb-0.5 flex items-center justify-center border shrink-0 cursor-pointer ${
+              theme === 'light'
+                ? 'bg-[#cfd5dc] hover:bg-[#bfc7d0] text-slate-800 border-black/10'
+                : 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/15'
+            }`}
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -1072,88 +1045,172 @@ export default function App() {
 
         {/* Quick New Tab Popover */}
         {isQuickMenuOpen && (
-          <div className="bg-white border-b border-black/15 px-4 py-3 flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-slate-600 ml-2">فتح تبويب جديد:</span>
-            <button
-              type="button"
-              onClick={() => openTab('doc_sale', 'فاتورة بيع', true)}
-              className="px-3 py-1.5 bg-[#1E3A8A] text-white font-semibold cursor-pointer"
+          <div
+            className={`border-b px-4 py-3 flex flex-wrap items-center gap-2 text-xs ${
+              theme === 'light'
+                ? 'bg-white border-black/15'
+                : 'bg-[#111417] border-white/15'
+            }`}
+          >
+            <span
+              className={`font-bold ml-2 ${
+                theme === 'light' ? 'text-slate-600' : 'text-zinc-300'
+              }`}
             >
-              فاتورة بيع
-            </button>
-            <button
-              type="button"
-              onClick={() => openTab('doc_purchase', 'فاتورة شراء', true)}
-              className="px-3 py-1.5 bg-[#D93B2B] text-white font-semibold cursor-pointer"
-            >
-              فاتورة شراء
-            </button>
-            <button
-              type="button"
-              onClick={() => openTab('doc_quote', 'عرض أسعار', true)}
-              className="px-3 py-1.5 bg-[#A16207] text-white font-semibold cursor-pointer"
-            >
-              عرض أسعار
-            </button>
-            <button
-              type="button"
-              onClick={() => openTab('voucher_receipt', 'سند قبض', true)}
-              className="px-3 py-1.5 bg-[#274690] text-white font-semibold cursor-pointer"
-            >
-              سند قبض
-            </button>
-            <button
-              type="button"
-              onClick={() => openTab('voucher_payment', 'سند صرف', true)}
-              className="px-3 py-1.5 bg-[#F25C69] text-white font-semibold cursor-pointer"
-            >
-              سند صرف
-            </button>
-            <button
-              type="button"
-              onClick={() => openTab('warehouse_stocktake', 'جرد مخزن')}
-              className="px-3 py-1.5 bg-[#1E40AF] text-white font-semibold cursor-pointer"
-            >
-              جرد مخزن
-            </button>
+              فتح تبويب جديد:
+            </span>
+            {canRoleAccess(activeUser.role, 'doc_sale', isSuperAdmin) && (
+              <button
+                type="button"
+                onClick={() => openTab('doc_sale', 'فاتورة بيع', true)}
+                className="px-3 py-1.5 bg-[#1DB954] text-white font-semibold cursor-pointer"
+              >
+                فاتورة بيع
+              </button>
+            )}
+            {canRoleAccess(activeUser.role, 'doc_purchase', isSuperAdmin) && (
+              <button
+                type="button"
+                onClick={() => openTab('doc_purchase', 'فاتورة شراء', true)}
+                className="px-3 py-1.5 bg-[#D93B2B] text-white font-semibold cursor-pointer"
+              >
+                فاتورة شراء
+              </button>
+            )}
+            {canRoleAccess(activeUser.role, 'doc_quote', isSuperAdmin) && (
+              <button
+                type="button"
+                onClick={() => openTab('doc_quote', 'عرض أسعار', true)}
+                className="px-3 py-1.5 bg-[#0F9D76] text-white font-semibold cursor-pointer"
+              >
+                عرض أسعار
+              </button>
+            )}
+            {canRoleAccess(activeUser.role, 'voucher_receipt', isSuperAdmin) && (
+              <button
+                type="button"
+                onClick={() => openTab('voucher_receipt', 'سند قبض', true)}
+                className="px-3 py-1.5 bg-[#19C463] text-white font-semibold cursor-pointer"
+              >
+                سند قبض
+              </button>
+            )}
+            {canRoleAccess(activeUser.role, 'voucher_payment', isSuperAdmin) && (
+              <button
+                type="button"
+                onClick={() => openTab('voucher_payment', 'سند صرف', true)}
+                className="px-3 py-1.5 bg-[#F25C69] text-white font-semibold cursor-pointer"
+              >
+                سند صرف
+              </button>
+            )}
+            {canRoleAccess(activeUser.role, 'warehouse_stocktake', isSuperAdmin) && (
+              <button
+                type="button"
+                onClick={() => openTab('warehouse_stocktake', 'جرد مخزن')}
+                className="px-3 py-1.5 bg-[#0B878F] text-white font-semibold cursor-pointer"
+              >
+                جرد مخزن
+              </button>
+            )}
           </div>
         )}
       </header>
 
       {/* Main Active Tab Viewport */}
       <main className="flex-1 overflow-y-auto">
-        <Suspense
-          fallback={
-            <div className="flex items-center justify-center py-20 text-sm opacity-70">
-              جارٍ تحميل القسم…
-            </div>
-          }
-        >
-        {activeTab.type === 'home' && <HomeTileLauncher db={db} onOpenTab={openTab} />}
+        {activeTab.type === 'home' && (
+          <HomeTileLauncher db={db} userRole={activeUser.role} onOpenTab={openTab} />
+        )}
         {activeTab.type === 'inventory' && (
-          <InventoryView db={db} onUpdateDb={updateDb} onOpenTab={openTab} />
+          <InventoryView
+            key={activeTab.id}
+            db={db}
+            initialOpenWarehouses={activeTab.payload?.openWarehouses === '1'}
+            isRestricted={isCashier}
+            onUpdateDb={updateDb}
+            onOpenTab={openTab}
+          />
         )}
         {activeTab.type === 'accounts' && (
-          <AccountsView db={db} onUpdateDb={updateDb} onOpenTab={openTab} />
+          <AccountsView
+            key={activeTab.id}
+            db={db}
+            initialFilterType={
+              (activeTab.payload?.accountFilter as 'all' | 'customer' | 'supplier') || 'all'
+            }
+            isRestricted={isCashier}
+            onUpdateDb={updateDb}
+            onOpenTab={openTab}
+          />
         )}
         {activeTab.type === 'treasury' && (
-          <TreasuryView db={db} initialVoucherType="receipt" onUpdateDb={updateDb} />
+          <TreasuryView
+            key={activeTab.id}
+            db={db}
+            initialVoucherType={
+              (activeTab.payload?.voucherFilter as 'receipt' | 'payment') || 'receipt'
+            }
+            initialFilterType={
+              (activeTab.payload?.voucherFilter as 'all' | 'receipt' | 'payment') || 'all'
+            }
+            isRestricted={isCashier}
+            onUpdateDb={updateDb}
+          />
         )}
         {activeTab.type === 'voucher_receipt' && (
-          <TreasuryView db={db} initialVoucherType="receipt" onUpdateDb={updateDb} />
+          <TreasuryView
+            key={activeTab.id}
+            db={db}
+            initialVoucherType="receipt"
+            initialFilterType={
+              (activeTab.payload?.voucherFilter as 'all' | 'receipt' | 'payment') || 'all'
+            }
+            isRestricted={isCashier}
+            onUpdateDb={updateDb}
+          />
         )}
         {activeTab.type === 'voucher_payment' && (
-          <TreasuryView db={db} initialVoucherType="payment" onUpdateDb={updateDb} />
+          <TreasuryView
+            key={activeTab.id}
+            db={db}
+            initialVoucherType="payment"
+            initialFilterType={
+              (activeTab.payload?.voucherFilter as 'all' | 'receipt' | 'payment') || 'all'
+            }
+            isRestricted={isCashier}
+            onUpdateDb={updateDb}
+          />
         )}
         {activeTab.type === 'invoices' && (
           <InvoicesListView
+            key={activeTab.id}
             db={db}
+            workspaceId={activeWorkspaceId}
+            initialFilterDoc={
+              (activeTab.payload?.docFilter as
+                | 'all'
+                | 'sale'
+                | 'purchase'
+                | 'sale_return'
+                | 'purchase_return'
+                | 'quote') || 'all'
+            }
+            isRestricted={isCashier}
             onUpdateDb={updateDb}
             onOpenTab={openTab}
-            onEditInvoice={(inv) =>
-              openTab(`doc_${inv.docType}` as WorkspaceTabType, `تعديل ${inv.number}`, true, {
-                editingInvoiceId: inv.id,
+            onResumeHeldInvoice={(held) =>
+              openTab(`doc_${held.docType}` as WorkspaceTabType, `استكمال ${held.accountName}`, true, {
+                heldInvoiceId: held.id,
               })
+            }
+            onEditInvoice={
+              isCashier
+                ? undefined
+                : (inv) =>
+                    openTab(`doc_${inv.docType}` as WorkspaceTabType, `تعديل ${inv.number}`, true, {
+                      editingInvoiceId: inv.id,
+                    })
             }
           />
         )}
@@ -1166,6 +1223,9 @@ export default function App() {
             key={activeTab.id}
             db={db}
             docType={activeTab.type.replace('doc_', '') as 'sale' | 'purchase' | 'sale_return' | 'purchase_return' | 'quote'}
+            workspaceId={activeWorkspaceId}
+            initialHeldInvoiceId={activeTab.payload?.heldInvoiceId}
+            isRestricted={isCashier}
             editingInvoice={
               activeTab.payload?.editingInvoiceId
                 ? db.invoices.find((i) => i.id === activeTab.payload?.editingInvoiceId)
@@ -1186,6 +1246,17 @@ export default function App() {
         )}
         {activeTab.type === 'installments' && (
           <InstallmentsView db={db} onUpdateDb={updateDb} />
+        )}
+        {activeTab.type === 'coupons' && (
+          <CouponsView
+            db={db}
+            workspaceId={activeWorkspaceId}
+            isRestricted={isCashier}
+            onUpdateDb={updateDb}
+          />
+        )}
+        {activeTab.type === 'stats' && (
+          <SystemStatsView db={db} onOpenTab={openTab} />
         )}
         {activeTab.type === 'report_daily' && <ReportsView db={db} mode="daily" />}
         {activeTab.type === 'report_sales' && <ReportsView db={db} mode="sales" />}
@@ -1222,7 +1293,6 @@ export default function App() {
             connectedDevicesCount={cloudMembers.length}
           />
         )}
-        </Suspense>
       </main>
 
       {/* Bottom Action & Theme Strip */}
@@ -1231,7 +1301,7 @@ export default function App() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => openTab('setup', 'إعداد صقر')}
+              onClick={() => openTab('setup', 'إعداد شاهين')}
               className="px-4 py-2 bg-[#1D5BB8] hover:bg-[#184da0] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" />
@@ -1266,7 +1336,7 @@ export default function App() {
                 title="مظهر فاتح"
                 className={`w-5 h-5 bg-[#f1f3f5] border cursor-pointer ${
                   theme === 'light'
-                    ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]'
+                    ? 'border-[#17B34B] ring-2 ring-[#17B34B]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1274,9 +1344,9 @@ export default function App() {
                 type="button"
                 onClick={() => setTheme('slate')}
                 title="مظهر أزرق داكن"
-                className={`w-5 h-5 bg-[#0F2456] border cursor-pointer ${
+                className={`w-5 h-5 bg-[#111827] border cursor-pointer ${
                   theme === 'slate'
-                    ? 'border-[#A16207] ring-2 ring-[#A16207]'
+                    ? 'border-[#00A8E8] ring-2 ring-[#00A8E8]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1284,9 +1354,9 @@ export default function App() {
                 type="button"
                 onClick={() => setTheme('emerald')}
                 title="مظهر أخضر داكن"
-                className={`w-5 h-5 bg-[#0B1F4A] border cursor-pointer ${
+                className={`w-5 h-5 bg-[#10201b] border cursor-pointer ${
                   theme === 'emerald'
-                    ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]'
+                    ? 'border-[#17B34B] ring-2 ring-[#17B34B]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1294,9 +1364,9 @@ export default function App() {
                 type="button"
                 onClick={() => setTheme('charcoal')}
                 title="المظهر الكلاسيكي الداكن"
-                className={`w-5 h-5 bg-[#0B1F4A] border cursor-pointer ${
+                className={`w-5 h-5 bg-[#1c1e21] border cursor-pointer ${
                   theme === 'charcoal'
-                    ? 'border-[#C9A227] ring-2 ring-[#C9A227]'
+                    ? 'border-[#E5C128] ring-2 ring-[#E5C128]'
                     : 'border-black/30 dark:border-white/30'
                 }`}
               />
@@ -1305,7 +1375,7 @@ export default function App() {
               type="button"
               onClick={() => setActiveTabId(INITIAL_TAB.id)}
               title="العودة للشاشة الرئيسية"
-              className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#1E3A8A] cursor-pointer"
+              className="p-1.5 text-slate-600 dark:text-zinc-300 hover:text-[#17B34B] cursor-pointer"
             >
               <LayoutGrid className="w-4 h-4" />
             </button>
@@ -1314,7 +1384,6 @@ export default function App() {
       </footer>
 
       <OfflineIndicator pendingSyncCount={pendingSyncCount} />
-      <PWAInstallBanner />
     </div>
   );
 }

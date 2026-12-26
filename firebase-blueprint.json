@@ -118,6 +118,8 @@
         "unit": { "type": "string", "maxLength": 40 },
         "costPrice": { "type": "number" },
         "salePrice": { "type": "number" },
+        "semiWholesalePrice": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
         "discountPercent": { "type": "number" },
         "minStock": { "type": "number" },
         "stocks": { "type": "object" },
@@ -154,6 +156,8 @@
         "openingBalance": { "type": "number" },
         "balance": { "type": "number" },
         "notes": { "type": "string", "maxLength": 500 },
+        "priceTier": { "type": "string", "enum": ["retail", "semi_wholesale", "wholesale"], "maxLength": 20 },
+        "technicianName": { "type": "string", "maxLength": 120 },
         "createdDate": { "type": "string", "maxLength": 20 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -243,6 +247,7 @@
         "type": { "type": "string", "enum": ["receipt", "payment"], "maxLength": 20 },
         "date": { "type": "string", "maxLength": 20 },
         "amount": { "type": "number" },
+        "discountAmount": { "type": "number" },
         "treasuryAccountId": { "type": "string", "maxLength": 128 },
         "treasuryAccountName": { "type": "string", "maxLength": 100 },
         "accountId": { "type": "string", "maxLength": 128 },
@@ -344,6 +349,49 @@
         "startDate",
         "notes",
         "installments",
+        "createdByUid",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TechnicianCoupon": {
+      "title": "TechnicianCoupon",
+      "description": "Incentive/commission coupon issued to a plumber or technician.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "technicianName": { "type": "string", "maxLength": 120 },
+        "technicianPhone": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid"], "maxLength": 20 },
+        "date": { "type": "string", "maxLength": 20 },
+        "paidDate": { "type": "string", "maxLength": 20 },
+        "treasuryAccountId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "code",
+        "technicianName",
+        "technicianPhone",
+        "customerId",
+        "customerName",
+        "invoiceNumber",
+        "amount",
+        "status",
+        "date",
+        "paidDate",
+        "treasuryAccountId",
+        "notes",
         "createdByUid",
         "createdDate",
         "createdAt",
@@ -470,6 +518,10 @@
     "/workspaces/{workspaceId}/installmentPlans/{planId}": {
       "schema": { "$ref": "#/entities/InstallmentPlan" },
       "description": "Customer installment plans."
+    },
+    "/workspaces/{workspaceId}/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/TechnicianCoupon" },
+      "description": "Technician/plumber incentive coupons."
     },
     "/licenses/{licenseCode}": {
       "schema": { "$ref": "#/entities/License" },

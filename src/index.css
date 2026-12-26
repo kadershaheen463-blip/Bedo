@@ -65,6 +65,84 @@
   background-size: 18px 18px;
 }
 
+@media screen {
+  html.dark {
+    --surface-subpage: #111417;
+    --surface-subpage-alt: #181c21;
+    --surface-subpage-soft: rgba(24, 28, 33, 0.82);
+    --surface-subpage-hover: #22272e;
+    --surface-backdrop: rgba(0, 0, 0, 0.78);
+    --color-zinc-950: #090b0d;
+    --color-zinc-900: #111417;
+    --color-zinc-800: #181c21;
+    --color-zinc-700: #22272e;
+    --color-zinc-500: #71717a;
+    --color-zinc-400: #a1a1aa;
+    --color-zinc-300: #d4d4d8;
+    --color-zinc-200: #e4e4e7;
+    --color-zinc-100: #f4f4f5;
+  }
+
+  html.dark[data-theme='slate'] {
+    --surface-subpage: #0c1220;
+    --surface-subpage-alt: #131c31;
+    --surface-subpage-soft: rgba(19, 28, 49, 0.84);
+    --surface-subpage-hover: #1d2a47;
+    --color-zinc-950: #070b14;
+    --color-zinc-900: #0c1220;
+    --color-zinc-800: #131c31;
+    --color-zinc-700: #1d2a47;
+  }
+
+  html.dark[data-theme='emerald'] {
+    --surface-subpage: #091612;
+    --surface-subpage-alt: #10241d;
+    --surface-subpage-soft: rgba(16, 36, 29, 0.84);
+    --surface-subpage-hover: #18342a;
+    --color-zinc-950: #06100d;
+    --color-zinc-900: #091612;
+    --color-zinc-800: #10241d;
+    --color-zinc-700: #18342a;
+  }
+
+  /* Guarantee deep, consistent dark surfaces for sub-pages, modals, popovers, dropdowns & inputs */
+  html.dark .dark\:bg-zinc-900,
+  html.dark .bg-zinc-900 {
+    background-color: var(--surface-subpage) !important;
+  }
+
+  html.dark .dark\:bg-zinc-900\/95,
+  html.dark .bg-zinc-900\/95 {
+    background-color: var(--surface-subpage) !important;
+  }
+
+  html.dark .dark\:bg-zinc-800,
+  html.dark .bg-zinc-800 {
+    background-color: var(--surface-subpage-alt) !important;
+  }
+
+  html.dark .dark\:bg-zinc-800\/80,
+  html.dark .dark\:bg-zinc-800\/70,
+  html.dark .dark\:bg-zinc-800\/60,
+  html.dark .dark\:bg-zinc-800\/50,
+  html.dark .bg-zinc-800\/80,
+  html.dark .bg-zinc-800\/70,
+  html.dark .bg-zinc-800\/60 {
+    background-color: var(--surface-subpage-soft) !important;
+  }
+
+  html.dark .dark\:hover\:bg-zinc-800:hover,
+  html.dark .dark\:hover\:bg-zinc-700:hover,
+  html.dark .hover\:bg-zinc-700:hover {
+    background-color: var(--surface-subpage-hover) !important;
+  }
+
+  /* Deeper dim behind small popup sub-pages / modals */
+  html.dark .fixed.inset-0 {
+    background-color: var(--surface-backdrop) !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

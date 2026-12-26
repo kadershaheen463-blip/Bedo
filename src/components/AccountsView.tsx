@@ -1,19 +1,44 @@
 import { Fragment, useMemo, useState } from 'react';
-import { Banknote, CheckCircle2, Edit3, FileText, Package, Plus, Printer, Receipt, Search, ShieldAlert, Trash2, Users, X } from 'lucide-react';
-import { formatMoney, getNextDocNumber, getSearchMatchRank, normalizeSearchText, todayISO, uid } from '../store/erpStore';
-import { Account, AccountType, ErpDatabase, TreasuryVoucher, WorkspaceTabType } from '../types/erp';
-import { calcAccountStatement, calcAccountTotals } from '../lib/accounts';
-import { remainingAsDiscount, round2 } from '../lib/settlement';
-import { VoucherEditModal } from './VoucherEditModal';
+import { Banknote, CheckCircle2, Edit3, FileText, MessageCircle, Package, Plus, Printer, Receipt, RotateCcw, Search, ShieldAlert, Trash2, Users, X } from 'lucide-react';
+import {
+  applyVoucherEdit,
+  buildCanonicalAccountId,
+  buildWhatsAppShareUrl,
+  countDuplicateAccounts,
+  deduplicateAccountsInDb,
+  findDuplicateAccount,
+  formatAccountWhatsAppMessage,
+  formatMoney,
+  getDocTypeMeta,
+  getNextDocNumber,
+  getPriceTierLabel,
+  getSearchMatchRank,
+  isVoucherLinkedToInvoice,
+  normalizeSearchText,
+  parseDecimalInput,
+  todayISO,
+  uid,
+  VoucherEditInput,
+} from '../store/erpStore';
+import { Account, AccountType, ErpDatabase, InvoiceLine, PriceTier, TreasuryVoucher, WorkspaceTabType } from '../types/erp';
+import { EditVoucherModal } from './EditVoucherModal';
 
 interface AccountsViewProps {
   db: ErpDatabase;
+  initialFilterType?: 'all' | AccountType;
+  isRestricted?: boolean;
   onUpdateDb: (updater: (prev: ErpDatabase) => ErpDatabase) => void;
   onOpenTab: (type: WorkspaceTabType, title: string) => void;
 }
 
-export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
-  const [filterType, setFilterType] = useState<'all' | AccountType>('all');
+export function AccountsView({
+  db,
+  initialFilterType = 'all',
+  isRestricted = false,
+  onUpdateDb,
+  onOpenTab,
+}: AccountsViewProps) {
+  const [filterType, setFilterType] = useState<'all' | AccountType>(initialFilterType);
   const [search, setSearch] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
@@ -23,15 +48,20 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
   const [settleAccount, setSettleAccount] = useState<Account | null>(null);
   const [settleAmount, setSettleAmount] = useState('');
   const [settleDiscount, setSettleDiscount] = useState('0');
-  const [editVoucher, setEditVoucher] = useState<TreasuryVoucher | null>(null);
-  const [refundAccount, setRefundAccount] = useState<Account | null>(null);
-  const [refundAmount, setRefundAmount] = useState('');
   const [settleDate, setSettleDate] = useState(() => todayISO());
   const [settleTreasuryId, setSettleTreasuryId] = useState(
     () => db.treasuryAccounts[0]?.id || ''
   );
   const [settleNotes, setSettleNotes] = useState('');
   const [settleFeedback, setSettleFeedback] = useState('');
+  const [refundAccount, setRefundAccount] = useState<Account | null>(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundDate, setRefundDate] = useState(() => todayISO());
+  const [refundTreasuryId, setRefundTreasuryId] = useState(
+    () => db.treasuryAccounts[0]?.id || ''
+  );
+  const [refundNotes, setRefundNotes] = useState('');
+  const [editingVoucher, setEditingVoucher] = useState<TreasuryVoucher | null>(null);
   const [stmtFromDate, setStmtFromDate] = useState('');
   const [stmtToDate, setStmtToDate] = useState('');
   const [showItemDetails, setShowItemDetails] = useState(true);
@@ -48,6 +78,9 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
   const [address, setAddress] = useState('');
   const [openingBalance, setOpeningBalance] = useState('0');
   const [notes, setNotes] = useState('');
+  const [priceTier, setPriceTier] = useState<PriceTier>('retail');
+  const [technicianName, setTechnicianName] = useState('');
+  const [accountFormError, setAccountFormError] = useState('');
 
   const filteredAccounts = useMemo(() => {
     const q = normalizeSearchText(search);
@@ -56,14 +89,42 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     return byType
       .map((acc) => ({
         acc,
-        rank: getSearchMatchRank(q, acc.name, [acc.phone, acc.address]),
+        rank: getSearchMatchRank(q, acc.name, [acc.phone, acc.address, acc.technicianName || '']),
       }))
       .filter((entry) => entry.rank !== -1)
       .sort((a, b) => a.rank - b.rank)
       .map((entry) => entry.acc);
   }, [db.accounts, filterType, search]);
 
-  const totals = useMemo(() => calcAccountTotals(db.accounts), [db.accounts]);
+  const totals = useMemo(() => {
+    const customerReceivables = db.accounts
+      .filter((a) => a.type === 'customer' && a.balance > 0)
+      .reduce((s, a) => s + a.balance, 0);
+    const supplierPayables = db.accounts
+      .filter((a) => a.type === 'supplier' && a.balance > 0)
+      .reduce((s, a) => s + a.balance, 0);
+    return { customerReceivables, supplierPayables };
+  }, [db.accounts]);
+
+  const duplicateAccountCount = useMemo(
+    () => countDuplicateAccounts(db.accounts),
+    [db.accounts]
+  );
+
+  function handleMergeDuplicateAccounts() {
+    let merged = 0;
+    onUpdateDb((prev) => {
+      const res = deduplicateAccountsInDb(prev);
+      merged = res.mergedCount;
+      return res.db;
+    });
+    if (merged > 0) {
+      setSettleFeedback(
+        `تم دمج ${merged} حساب مكرر بنجاح في حساب واحد مع نقل كل الفواتير والسندات والأرصدة.`
+      );
+      setTimeout(() => setSettleFeedback(''), 6000);
+    }
+  }
 
   function openCreate(defaultType: AccountType = 'customer') {
     setEditingAccount(null);
@@ -73,6 +134,9 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     setAddress('');
     setOpeningBalance('0');
     setNotes('');
+    setPriceTier('retail');
+    setTechnicianName('');
+    setAccountFormError('');
     setIsFormOpen(true);
   }
 
@@ -84,13 +148,28 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     setAddress(acc.address);
     setOpeningBalance(String(acc.openingBalance));
     setNotes(acc.notes);
+    setPriceTier(acc.priceTier || 'retail');
+    setTechnicianName(acc.technicianName || '');
+    setAccountFormError('');
     setIsFormOpen(true);
   }
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
-    const openBal = Number(openingBalance) || 0;
+    const cleanName = name.trim();
+    if (!cleanName) return;
+
+    const existingDup = findDuplicateAccount(db.accounts, type, cleanName, editingAccount?.id);
+    if (existingDup) {
+      setAccountFormError(
+        `يوجد ${type === 'customer' ? 'عميل' : 'مورد'} مسجل بالفعل باسم "${existingDup.name}". عدّل الحساب الموجود بدلاً من تكراره.`
+      );
+      return;
+    }
+    setAccountFormError('');
+
+    const effectiveType: AccountType = isRestricted && !editingAccount ? 'customer' : type;
+    const openBal = isRestricted && !editingAccount ? 0 : Number(openingBalance) || 0;
 
     onUpdateDb((prev) => {
       if (editingAccount) {
@@ -101,27 +180,35 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
             a.id === editingAccount.id
               ? {
                   ...a,
-                  name: name.trim(),
+                  name: cleanName,
                   type,
                   phone: phone.trim() || '-',
                   address: address.trim(),
                   openingBalance: openBal,
                   balance: a.balance + diff,
                   notes: notes.trim(),
+                  priceTier: type === 'customer' ? priceTier : 'retail',
+                  technicianName: type === 'customer' ? technicianName.trim() || undefined : undefined,
                 }
               : a
           ),
         };
       }
+      const canonicalId = buildCanonicalAccountId(effectiveType, cleanName);
+      if (prev.accounts.some((a) => a.id === canonicalId)) {
+        return prev;
+      }
       const newAcc: Account = {
-        id: uid('acc'),
-        name: name.trim(),
-        type,
+        id: canonicalId,
+        name: cleanName,
+        type: effectiveType,
         phone: phone.trim() || '-',
         address: address.trim(),
         openingBalance: openBal,
         balance: openBal,
         notes: notes.trim(),
+        priceTier: effectiveType === 'customer' ? priceTier : 'retail',
+        technicianName: effectiveType === 'customer' ? technicianName.trim() || undefined : undefined,
         createdAt: new Date().toISOString().slice(0, 10),
       };
       return {
@@ -189,15 +276,28 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
   function handleConfirmSettle(e: React.FormEvent) {
     e.preventDefault();
     if (!settleAccount) return;
-    const amt = Math.round((Number(settleAmount) || 0) * 100) / 100;
-    const disc = Math.max(0, round2(Number(settleDiscount) || 0));
-    if (amt < 0 || amt + disc <= 0) return;
+    const amt = Math.max(0, Math.round(((parseDecimalInput(settleAmount) ?? 0) * 100)) / 100);
+    const disc = Math.max(0, Math.round(((parseDecimalInput(settleDiscount) ?? 0) * 100)) / 100);
+    const totalSettled = Math.round((amt + disc) * 100) / 100;
+    if (totalSettled <= 0) return;
 
     const target = settleAccount;
     const isCustomer = target.type === 'customer';
     const voucherType = isCustomer ? 'receipt' : 'payment';
     const trsAcc =
       db.treasuryAccounts.find((t) => t.id === settleTreasuryId) || db.treasuryAccounts[0];
+    const discLabel = isCustomer ? 'خصم مسموح به' : 'خصم مكتسب';
+    const baseNote =
+      settleNotes.trim() ||
+      (amt > 0
+        ? isCustomer
+          ? `تحصيل من حساب ${target.name}`
+          : `سداد لحساب ${target.name}`
+        : `${discLabel} لتسوية حساب ${target.name}`);
+    const fullNote =
+      disc > 0 && !baseNote.includes('خصم')
+        ? `${baseNote} (${discLabel}: ${formatMoney(disc, db.settings.currency)})`
+        : baseNote;
 
     onUpdateDb((prev) => {
       const vchNum = getNextDocNumber(prev, isCustomer ? 'R' : 'E', 'voucher');
@@ -207,13 +307,18 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
         type: voucherType,
         date: settleDate || todayISO(),
         amount: amt,
-        settlementDiscount: disc,
+        discountAmount: disc > 0 ? disc : undefined,
         treasuryAccountId: trsAcc?.id,
         treasuryAccountName: trsAcc?.name,
         accountId: target.id,
         accountName: target.name,
-        category: isCustomer ? 'تحصيل من عميل' : 'سداد لمورد',
-        notes: settleNotes.trim() || (isCustomer ? `تحصيل من حساب ${target.name}` : `سداد لحساب ${target.name}`),
+        category:
+          amt > 0
+            ? isCustomer
+              ? 'تحصيل من عميل'
+              : 'سداد لمورد'
+            : discLabel,
+        notes: fullNote,
         createdAt: todayISO(),
       };
       return {
@@ -221,7 +326,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
         vouchers: [newVoucher, ...prev.vouchers],
         accounts: prev.accounts.map((a) =>
           a.id === target.id
-            ? { ...a, balance: Math.round((a.balance - amt - disc) * 100) / 100 }
+            ? { ...a, balance: Math.round((a.balance - totalSettled) * 100) / 100 }
             : a
         ),
       };
@@ -229,46 +334,75 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
 
     setSettleAccount(null);
     setSettleFeedback(
-      isCustomer
-        ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} من "${target.name}"${disc > 0 ? ` وخصم مسموح به ${formatMoney(disc, db.settings.currency)}` : ''} بنجاح.`
-        : `تم سداد ${formatMoney(amt, db.settings.currency)} للمورد "${target.name}"${disc > 0 ? ` وخصم مكتسب ${formatMoney(disc, db.settings.currency)}` : ''} بنجاح.`
+      disc > 0
+        ? isCustomer
+          ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} + ${discLabel} ${formatMoney(disc, db.settings.currency)} من "${target.name}" (إجمالي مخصوم: ${formatMoney(totalSettled, db.settings.currency)}).`
+          : `تم سداد ${formatMoney(amt, db.settings.currency)} + ${discLabel} ${formatMoney(disc, db.settings.currency)} للمورد "${target.name}" (إجمالي مخصوم: ${formatMoney(totalSettled, db.settings.currency)}).`
+        : isCustomer
+          ? `تم تحصيل ${formatMoney(amt, db.settings.currency)} من "${target.name}" وإضافته للخزينة بنجاح.`
+          : `تم سداد ${formatMoney(amt, db.settings.currency)} للمورد "${target.name}" وخصمه من الخزينة بنجاح.`
     );
-    setTimeout(() => setSettleFeedback(''), 4000);
+    setTimeout(() => setSettleFeedback(''), 4500);
+  }
+
+  function openRefund(acc: Account) {
+    setRefundAccount(acc);
+    setRefundAmount(acc.balance < -0.009 ? String(Math.round(Math.abs(acc.balance) * 100) / 100) : '');
+    setRefundDate(todayISO());
+    setRefundTreasuryId(db.treasuryAccounts[0]?.id || '');
+    setRefundNotes(acc.type === 'customer' ? `رد مبلغ نقدي للعميل ${acc.name}` : `استرداد مبلغ من المورد ${acc.name}`);
   }
 
   function handleConfirmRefund(e: React.FormEvent) {
     e.preventDefault();
     if (!refundAccount) return;
-    const amt = round2(Number(refundAmount) || 0);
+    const amt = Math.round(((parseDecimalInput(refundAmount) ?? 0) * 100)) / 100;
     if (amt <= 0) return;
+
     const target = refundAccount;
     const isCustomer = target.type === 'customer';
-    const trsAcc = db.treasuryAccounts[0];
+    // Customer refund = cash OUT (payment), increases customer balance back up (toward 0 or owed).
+    // Supplier refund = cash IN (receipt), increases supplier balance back up (toward 0 or owed).
+    const voucherType = isCustomer ? 'payment' : 'receipt';
+    const trsAcc =
+      db.treasuryAccounts.find((t) => t.id === refundTreasuryId) || db.treasuryAccounts[0];
+
     onUpdateDb((prev) => {
-      const vch: TreasuryVoucher = {
+      const vchNum = getNextDocNumber(prev, voucherType === 'receipt' ? 'R' : 'E', 'voucher');
+      const newVoucher: TreasuryVoucher = {
         id: uid('vch'),
-        number: getNextDocNumber(prev, isCustomer ? 'E' : 'R', 'voucher'),
-        type: isCustomer ? 'payment' : 'receipt',
-        date: todayISO(),
+        number: vchNum,
+        type: voucherType,
+        date: refundDate || todayISO(),
         amount: amt,
         treasuryAccountId: trsAcc?.id,
         treasuryAccountName: trsAcc?.name,
         accountId: target.id,
         accountName: target.name,
-        category: isCustomer ? 'رد مبلغ لعميل' : 'استرداد من مورد',
-        notes: isCustomer ? `رد مبلغ للعميل ${target.name}` : `استرداد مبلغ من المورد ${target.name}`,
+        category: isCustomer ? 'رد مبلغ لعميل' : 'استرداد مبلغ من مورد',
+        notes:
+          refundNotes.trim() ||
+          (isCustomer ? `رد مبلغ نقدي للعميل ${target.name}` : `استرداد مبلغ من المورد ${target.name}`),
         createdAt: todayISO(),
       };
       return {
         ...prev,
-        vouchers: [vch, ...prev.vouchers],
+        vouchers: [newVoucher, ...prev.vouchers],
         accounts: prev.accounts.map((a) =>
-          a.id === target.id ? { ...a, balance: round2(a.balance + amt) } : a
+          a.id === target.id
+            ? { ...a, balance: Math.round((a.balance + amt) * 100) / 100 }
+            : a
         ),
       };
     });
+
     setRefundAccount(null);
-    setRefundAmount('');
+    setSettleFeedback(
+      isCustomer
+        ? `تم رد ${formatMoney(amt, db.settings.currency)} للعميل "${target.name}" وخصمه من الخزينة وتحديث كشف الحساب.`
+        : `تم تسجيل استرداد ${formatMoney(amt, db.settings.currency)} من المورد "${target.name}" وإضافته للخزينة وتحديث كشف الحساب.`
+    );
+    setTimeout(() => setSettleFeedback(''), 4500);
   }
 
   function handleQuickPrintStatement(acc: Account, mode: 'a4' | 'thermal' = 'a4') {
@@ -285,10 +419,184 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
     setTimeout(() => window.print(), 80);
   }
 
-  const statementData = useMemo(
-    () => calcAccountStatement(statementAccount, db.invoices, db.vouchers, stmtFromDate, stmtToDate),
-    [statementAccount, db.invoices, db.vouchers, stmtFromDate, stmtToDate]
-  );
+  const statementData = useMemo(() => {
+    type StatementRow = {
+      id: string;
+      date: string;
+      number: string;
+      label: string;
+      increase: number;
+      decrease: number;
+      balanceAfter: number;
+      lines?: InvoiceLine[];
+      subtotal?: number;
+      discountTotal?: number;
+      taxRate?: number;
+      taxAmount?: number;
+      warehouseName?: string;
+      voucher?: TreasuryVoucher;
+    };
+
+    if (!statementAccount) {
+      return {
+        periodOpeningBalance: 0,
+        rows: [] as StatementRow[],
+        totalIncrease: 0,
+        totalDecrease: 0,
+        closingBalance: 0,
+      };
+    }
+
+    const isCustomer = statementAccount.type === 'customer';
+    const accountVouchers = db.vouchers.filter((v) => v.accountId === statementAccount.id);
+    const rawMoves: Array<{
+      id: string;
+      date: string;
+      sortOrder: number;
+      number: string;
+      label: string;
+      increase: number;
+      decrease: number;
+      lines?: InvoiceLine[];
+      subtotal?: number;
+      discountTotal?: number;
+      taxRate?: number;
+      taxAmount?: number;
+      warehouseName?: string;
+      voucher?: TreasuryVoucher;
+    }> = [];
+
+    for (const inv of db.invoices) {
+      if (inv.accountId !== statementAccount.id || inv.docType === 'quote') continue;
+      const linkedVoucherSum = accountVouchers
+        .filter((v) => isVoucherLinkedToInvoice(v, inv))
+        .reduce((s, v) => s + v.amount, 0);
+      const metaLabel = getDocTypeMeta(inv.docType).title;
+      const unlinkedPaid = Math.max(0, inv.paidAmount - linkedVoucherSum);
+
+      if (inv.docType === 'sale' || inv.docType === 'purchase') {
+        rawMoves.push({
+          id: inv.id,
+          date: inv.date,
+          sortOrder: 1,
+          number: inv.number,
+          label: metaLabel + (inv.notes ? ` — ${inv.notes}` : ''),
+          increase: inv.netTotal,
+          decrease: unlinkedPaid,
+          lines: inv.lines,
+          subtotal: inv.subtotal,
+          discountTotal: inv.discountTotal,
+          taxRate: inv.taxRate,
+          taxAmount: inv.taxAmount,
+          warehouseName: inv.warehouseName,
+        });
+      } else {
+        rawMoves.push({
+          id: inv.id,
+          date: inv.date,
+          sortOrder: 1,
+          number: inv.number,
+          label: metaLabel + (inv.notes ? ` — ${inv.notes}` : ''),
+          increase: unlinkedPaid,
+          decrease: inv.netTotal,
+          lines: inv.lines,
+          subtotal: inv.subtotal,
+          discountTotal: inv.discountTotal,
+          taxRate: inv.taxRate,
+          taxAmount: inv.taxAmount,
+          warehouseName: inv.warehouseName,
+        });
+      }
+    }
+
+    for (const v of accountVouchers) {
+      const increasesBalance = isCustomer ? v.type === 'payment' : v.type === 'receipt';
+      const disc = Math.max(0, v.discountAmount || 0);
+      const isLinked = db.invoices.some(
+        (inv) => inv.accountId === statementAccount.id && inv.docType !== 'quote' && isVoucherLinkedToInvoice(v, inv)
+      );
+      // Linked invoice discount is already deducted from inv.netTotal, so only count cash here to prevent double-counting.
+      const effectAmount = isLinked ? v.amount : v.amount + disc;
+      const baseTitle =
+        v.amount > 0
+          ? v.type === 'receipt'
+            ? 'سند قبض نقدي'
+            : 'سند صرف نقدي'
+          : isCustomer
+            ? 'خصم مسموح به'
+            : 'خصم مكتسب';
+      const discInfo =
+        disc > 0
+          ? isLinked
+            ? ` (شامل خصم تسوية: ${formatMoney(disc, db.settings.currency)})`
+            : v.amount > 0
+              ? ` (نقدي: ${formatMoney(v.amount, db.settings.currency)} + خصم: ${formatMoney(disc, db.settings.currency)})`
+              : ''
+          : '';
+      rawMoves.push({
+        id: v.id,
+        date: v.date,
+        sortOrder: 2,
+        number: v.number,
+        label: baseTitle + discInfo + (v.notes ? ` — ${v.notes}` : ''),
+        increase: increasesBalance ? effectAmount : 0,
+        decrease: increasesBalance ? 0 : effectAmount,
+        voucher: v,
+      });
+    }
+
+    rawMoves.sort((a, b) => {
+      const d = a.date.localeCompare(b.date);
+      if (d !== 0) return d;
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return a.number.localeCompare(b.number);
+    });
+
+    let running = statementAccount.openingBalance || 0;
+    let periodOpeningBalance = running;
+    const rows: StatementRow[] = [];
+    let totalIncrease = 0;
+    let totalDecrease = 0;
+
+    for (const m of rawMoves) {
+      const delta = m.increase - m.decrease;
+      if (stmtFromDate && m.date < stmtFromDate) {
+        running += delta;
+        periodOpeningBalance = running;
+        continue;
+      }
+      if (stmtToDate && m.date > stmtToDate) {
+        continue;
+      }
+      running += delta;
+      totalIncrease += m.increase;
+      totalDecrease += m.decrease;
+      rows.push({
+        id: m.id,
+        date: m.date,
+        number: m.number,
+        label: m.label,
+        increase: m.increase,
+        decrease: m.decrease,
+        balanceAfter: running,
+        lines: m.lines,
+        subtotal: m.subtotal,
+        discountTotal: m.discountTotal,
+        taxRate: m.taxRate,
+        taxAmount: m.taxAmount,
+        warehouseName: m.warehouseName,
+        voucher: m.voucher,
+      });
+    }
+
+    return {
+      periodOpeningBalance,
+      rows,
+      totalIncrease,
+      totalDecrease,
+      closingBalance: running,
+    };
+  }, [statementAccount, db.invoices, db.vouchers, stmtFromDate, stmtToDate]);
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
@@ -303,11 +611,15 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
             <span className="font-mono-num font-semibold text-amber-700 dark:text-amber-400">
               {formatMoney(totals.customerReceivables, db.settings.currency)}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>مستحقات للموردين:</span>
-            <span className="font-mono-num font-semibold text-rose-700 dark:text-rose-400">
-              {formatMoney(totals.supplierPayables, db.settings.currency)}
-            </span>
+            {!isRestricted && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>مستحقات للموردين:</span>
+                <span className="font-mono-num font-semibold text-rose-700 dark:text-rose-400">
+                  {formatMoney(totals.supplierPayables, db.settings.currency)}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -319,20 +631,22 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
           >
             سند قبض
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenTab('voucher_payment', 'سند صرف')}
-            className="px-3.5 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap cursor-pointer"
-          >
-            سند صرف
-          </button>
+          {!isRestricted && (
+            <button
+              type="button"
+              onClick={() => onOpenTab('voucher_payment', 'سند صرف')}
+              className="px-3.5 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-800 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap cursor-pointer"
+            >
+              سند صرف
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openCreate('customer')}
-            className="px-4 py-2 text-xs font-semibold bg-[#C9A227] hover:bg-[#A16207] text-slate-950 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold bg-[#E5C128] hover:bg-[#d4b220] text-slate-950 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            إضافة حساب جديد
+            {isRestricted ? 'إضافة عميل جديد' : 'إضافة حساب جديد'}
           </button>
         </div>
       </div>
@@ -340,7 +654,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
       {settleFeedback && (
         <div className="flex items-center justify-between gap-3 bg-emerald-500/15 border border-emerald-500/35 px-4 py-2.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 no-print">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#1E3A8A]" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#17B34B]" />
             <span>{settleFeedback}</span>
           </div>
           <button
@@ -349,6 +663,21 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
             className="p-0.5 hover:opacity-75 cursor-pointer"
           >
             <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {!isRestricted && duplicateAccountCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-500/10 border border-amber-500/40 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200 no-print">
+          <span>
+            تم اكتشاف <strong>{duplicateAccountCount}</strong> حساب مكرر بنفس الاسم والنوع.
+          </span>
+          <button
+            type="button"
+            onClick={handleMergeDuplicateAccounts}
+            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+          >
+            دمج الحسابات المكررة الآن
           </button>
         </div>
       )}
@@ -413,8 +742,8 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالاسم أو الهاتف أو العنوان..."
-            className="w-full pr-9 pl-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E3A8A]"
+            placeholder="بحث بالاسم أو الصناعي أو الهاتف أو العنوان..."
+            className="w-full pr-9 pl-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#17B34B]"
           />
         </div>
       </div>
@@ -459,10 +788,20 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                     className="hover:bg-emerald-50/60 dark:hover:bg-white/[0.05] cursor-pointer transition-colors"
                   >
                     <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white underline-offset-4 hover:underline">
-                      {acc.name}
+                      <div>{acc.name}</div>
+                      {acc.type === 'customer' && acc.technicianName && (
+                        <div className="text-[11px] font-normal text-[#E67E22] dark:text-amber-400 no-underline">
+                          الصناعي: {acc.technicianName}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-4 text-slate-600 dark:text-zinc-300">
-                      {acc.type === 'customer' ? 'عميل' : 'مورد'}
+                      <span>{acc.type === 'customer' ? 'عميل' : 'مورد'}</span>
+                      {acc.type === 'customer' && acc.priceTier && acc.priceTier !== 'retail' && (
+                        <span className="mr-1.5 text-[10px] font-bold text-[#0B878F] dark:text-[#2ec4b6]">
+                          ({getPriceTierLabel(acc.priceTier)})
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-4 font-mono-num text-xs text-slate-600 dark:text-zinc-300">
                       {acc.phone}
@@ -491,13 +830,13 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="inline-flex items-center gap-1.5">
-                        {acc.balance > 0.009 && (
+                        {acc.balance > 0.009 && (!isRestricted || acc.type === 'customer') && (
                           <button
                             type="button"
                             onClick={() => openSettle(acc)}
                             className={`px-2.5 py-1 text-xs font-bold text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                               acc.type === 'customer'
-                                ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
+                                ? 'bg-[#17B34B] hover:bg-[#149e42]'
                                 : 'bg-[#D93B2B] hover:bg-[#c23123]'
                             }`}
                           >
@@ -521,23 +860,43 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                         >
                           <Printer className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(acc)}
-                          title="تعديل"
-                          className="p-1.5 text-slate-500 hover:text-[#A16207] cursor-pointer"
+                        <a
+                          href={buildWhatsAppShareUrl(
+                            acc.phone,
+                            formatAccountWhatsAppMessage(
+                              acc,
+                              db.settings.companyName,
+                              db.settings.currency
+                            )
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={acc.phone ? 'إرسال الرصيد / تذكير على واتساب' : 'مشاركة الرصيد على واتساب (بدون رقم محفوظ)'}
+                          className="p-1.5 text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 cursor-pointer"
                         >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        {acc.id !== 'acc_cash_cust' && (
-                          <button
-                            type="button"
-                            onClick={() => requestDeleteAccount(acc)}
-                            title="حذف"
-                            className="p-1.5 text-slate-500 hover:text-rose-500 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <MessageCircle className="w-4 h-4" />
+                        </a>
+                        {!isRestricted && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(acc)}
+                              title="تعديل"
+                              className="p-1.5 text-slate-500 hover:text-[#00A8E8] cursor-pointer"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            {acc.id !== 'acc_cash_cust' && (
+                              <button
+                                type="button"
+                                onClick={() => requestDeleteAccount(acc)}
+                                title="حذف"
+                                className="p-1.5 text-slate-500 hover:text-rose-500 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>
@@ -552,7 +911,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
       {/* Add/Edit Account Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 p-6 space-y-4">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                 {editingAccount ? 'تعديل حساب' : 'إضافة حساب جديد'}
@@ -566,36 +925,68 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
-                  نوع الحساب
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setType('customer')}
-                    className={`py-2 text-xs font-semibold border cursor-pointer ${
-                      type === 'customer'
-                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                        : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-black/10 dark:border-white/10'
-                    }`}
-                  >
-                    عميل
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setType('supplier')}
-                    className={`py-2 text-xs font-semibold border cursor-pointer ${
-                      type === 'supplier'
-                        ? 'bg-[#D93B2B] text-white border-[#D93B2B]'
-                        : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-black/10 dark:border-white/10'
-                    }`}
-                  >
-                    مورد
-                  </button>
-                </div>
+            {accountFormError && (
+              <div className="bg-rose-500/10 border border-rose-500/35 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {accountFormError}
               </div>
+            )}
+
+            <form onSubmit={handleSave} className="space-y-3">
+              {!isRestricted && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                    نوع الحساب
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setType('customer')}
+                      className={`py-2 text-xs font-semibold border cursor-pointer ${
+                        type === 'customer'
+                          ? 'bg-[#17B34B] text-white border-[#17B34B]'
+                          : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-black/10 dark:border-white/10'
+                      }`}
+                    >
+                      عميل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setType('supplier')}
+                      className={`py-2 text-xs font-semibold border cursor-pointer ${
+                        type === 'supplier'
+                          ? 'bg-[#D93B2B] text-white border-[#D93B2B]'
+                          : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-black/10 dark:border-white/10'
+                      }`}
+                    >
+                      مورد
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {type === 'customer' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                    فئة السعر الافتراضية في الفواتير
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['retail', 'semi_wholesale', 'wholesale'] as PriceTier[]).map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => setPriceTier(tier)}
+                        className={`py-1.5 text-xs font-semibold border cursor-pointer ${
+                          priceTier === tier
+                            ? 'bg-[#0B878F] text-white border-[#0B878F]'
+                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-black/10 dark:border-white/10'
+                        }`}
+                      >
+                        {getPriceTierLabel(tier)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
@@ -610,7 +1001,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid ${isRestricted && !editingAccount ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
                     رقم الهاتف
@@ -622,19 +1013,108 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                     className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
-                    الرصيد الافتتاحي
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={openingBalance}
-                    onChange={(e) => setOpeningBalance(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
-                  />
-                </div>
+                {!(isRestricted && !editingAccount) && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                      الرصيد الافتتاحي
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={openingBalance}
+                      onChange={(e) => setOpeningBalance(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                )}
               </div>
+
+              {type === 'customer' && (
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                      اسم الصناعي (اختياري)
+                    </label>
+                    <input
+                      type="text"
+                      value={technicianName}
+                      onChange={(e) => setTechnicianName(e.target.value)}
+                      placeholder="مثال: الأسطى محمد أحمد"
+                      className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#E67E22]"
+                    />
+                  </div>
+                  {editingAccount && technicianName.trim() && (() => {
+                    const custInvoices = db.invoices
+                      .filter(
+                        (inv) =>
+                          inv.accountId === editingAccount.id &&
+                          (inv.docType === 'sale' || inv.docType === 'sale_return')
+                      )
+                      .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
+                    const netTaken = custInvoices.reduce(
+                      (sum, inv) => sum + (inv.docType === 'sale' ? inv.netTotal : -inv.netTotal),
+                      0
+                    );
+                    if (custInvoices.length === 0) {
+                      return (
+                        <div className="border border-black/10 dark:border-white/10 bg-slate-50 dark:bg-zinc-800/50 px-3 py-2 text-[11px] text-slate-500 dark:text-zinc-400">
+                          لا توجد بضاعة مسحوبة مسجلة لهذا العميل حتى الآن.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="border border-[#E67E22]/35 bg-[#E67E22]/[0.05] dark:bg-amber-500/[0.06] p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-slate-900 dark:text-white inline-flex items-center gap-1">
+                            <Package className="w-3.5 h-3.5 text-[#E67E22]" />
+                            البضاعة المسحوبة للعميل ({custInvoices.length} فاتورة)
+                          </span>
+                          <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
+                            الصافي: {formatMoney(netTaken, db.settings.currency)}
+                          </span>
+                        </div>
+                        <div className="max-h-40 overflow-y-auto bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10">
+                          <table className="w-full text-[11px] text-right border-collapse">
+                            <thead>
+                              <tr className="bg-slate-50 dark:bg-zinc-800/80 text-slate-500 dark:text-zinc-400 border-b border-black/10 dark:border-white/10">
+                                <th className="py-1 px-2 font-semibold">الصنف</th>
+                                <th className="py-1 px-1.5 font-semibold text-center">الكمية</th>
+                                <th className="py-1 px-1.5 font-semibold text-left">السعر</th>
+                                <th className="py-1 px-2 font-semibold text-left">الإجمالي</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-black/5 dark:divide-white/5">
+                              {custInvoices.flatMap((inv) =>
+                                inv.lines.map((line, idx) => (
+                                  <tr key={`${inv.id}_${line.itemId}_${idx}`}>
+                                    <td className="py-1 px-2 text-slate-800 dark:text-zinc-200">
+                                      <div className="font-medium">{line.itemName}</div>
+                                      <div className="text-[10px] font-mono-num text-slate-400">
+                                        {inv.number} · {inv.date}
+                                        {inv.docType === 'sale_return' ? ' (مرتجع)' : ''}
+                                      </div>
+                                    </td>
+                                    <td className="py-1 px-1.5 text-center font-mono-num whitespace-nowrap">
+                                      {line.qty} {line.unit}
+                                    </td>
+                                    <td className="py-1 px-1.5 text-left font-mono-num whitespace-nowrap">
+                                      {formatMoney(line.price, db.settings.currency)}
+                                    </td>
+                                    <td className="py-1 px-2 text-left font-mono-num font-semibold whitespace-nowrap">
+                                      {inv.docType === 'sale_return' ? '-' : ''}
+                                      {formatMoney(line.total, db.settings.currency)}
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
@@ -670,7 +1150,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white cursor-pointer"
+                  className="px-5 py-2 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white cursor-pointer"
                 >
                   حفظ الحساب
                 </button>
@@ -756,6 +1236,14 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                 </h3>
                 <div className="text-xs text-slate-500 dark:text-zinc-400 print:text-gray-700 mt-0.5 flex flex-wrap items-center gap-2">
                   <span>{statementAccount.type === 'customer' ? 'عميل' : 'مورد'}</span>
+                  {statementAccount.type === 'customer' && statementAccount.technicianName && (
+                    <>
+                      <span>·</span>
+                      <span className="text-[#E67E22] dark:text-amber-400 print:text-gray-800 font-semibold">
+                        الصناعي: {statementAccount.technicianName}
+                      </span>
+                    </>
+                  )}
                   <span>·</span>
                   <span>
                     الرصيد الحالي الإجمالي:{' '}
@@ -780,7 +1268,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                     onClick={() => openSettle(statementAccount)}
                     className={`px-3 py-1.5 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer ${
                       statementAccount.type === 'customer'
-                        ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
+                        ? 'bg-[#17B34B] hover:bg-[#149e42]'
                         : 'bg-[#D93B2B] hover:bg-[#c23123]'
                     }`}
                   >
@@ -788,10 +1276,20 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                     {statementAccount.type === 'customer' ? 'تحصيل من العميل' : 'سداد للمورد'}
                   </button>
                 )}
+                {!isRestricted && (
+                  <button
+                    type="button"
+                    onClick={() => openRefund(statementAccount)}
+                    className="px-3 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    {statementAccount.type === 'customer' ? 'رد مبلغ للعميل' : 'استرداد من المورد'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handlePrintStatement('a4')}
-                  className="px-3 py-1.5 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#162C66] text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#17B34B] hover:bg-[#149e42] text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   طباعة A4
@@ -804,6 +1302,37 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                   <Receipt className="w-3.5 h-3.5" />
                   ريسيت 80 مم
                 </button>
+                {statementData && (
+                  <a
+                    href={buildWhatsAppShareUrl(
+                      statementAccount.phone,
+                      formatAccountWhatsAppMessage(
+                        statementAccount,
+                        db.settings.companyName,
+                        db.settings.currency,
+                        {
+                          periodLabel:
+                            stmtFromDate || stmtToDate
+                              ? `${stmtFromDate || 'البداية'} إلى ${stmtToDate || 'اليوم'}`
+                              : undefined,
+                          totalIncrease: statementData.totalIncrease,
+                          totalDecrease: statementData.totalDecrease,
+                          closingBalance: statementData.closingBalance,
+                          recentLines: statementData.rows.slice(-5).map((r) => {
+                            const val = r.increase > 0 ? `+${formatMoney(r.increase, db.settings.currency)}` : `-${formatMoney(r.decrease, db.settings.currency)}`;
+                            return `• ${r.date} | ${r.number} | ${val}`;
+                          }),
+                        }
+                      )
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 text-xs font-semibold bg-[#25D366] hover:bg-[#1fb858] text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    إرسال واتساب
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => setStatementAccountId(null)}
@@ -855,15 +1384,12 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                 onClick={() => setShowItemDetails((v) => !v)}
                 className={`px-3 py-1.5 text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer ${
                   showItemDetails
-                    ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                    ? 'bg-[#17B34B] text-white border-[#17B34B]'
                     : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border-black/15 dark:border-white/15'
                 }`}
               >
                 <Package className="w-3.5 h-3.5" />
                 {showItemDetails ? 'إخفاء الأصناف والأسعار' : 'إظهار الأصناف والأسعار'}
-              </button>
-              <button type="button" onClick={() => { setRefundAccount(statementAccount); setRefundAmount(''); }} className="px-3 py-1.5 text-xs font-bold bg-amber-600 text-white cursor-pointer">
-                {statementAccount.type === 'customer' ? 'رد مبلغ للعميل' : 'استرداد من المورد'}
               </button>
               <div className="mr-auto text-xs text-slate-600 dark:text-zinc-300 font-mono-num">
                 عدد الحركات: <strong>{statementData.rows.length}</strong>
@@ -925,8 +1451,16 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                                   {' '}· {row.warehouseName}
                                 </span>
                               )}
-                              {row.voucherId && (
-                                <button type="button" onClick={() => { const v = db.vouchers.find((x) => x.id === row.voucherId); if (v) setEditVoucher(v); }} className="no-print mr-2 px-2 py-0.5 text-[11px] font-bold border border-[#1E3A8A] text-[#1E3A8A] dark:text-amber-400 cursor-pointer">تعديل / إرجاع</button>
+                              {!isRestricted && row.voucher && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingVoucher(row.voucher!)}
+                                  title="تعديل السند أو إرجاع مبلغ"
+                                  className="no-print mr-2 px-1.5 py-0.5 text-[10px] font-bold bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border border-sky-500/30 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Edit3 className="w-2.5 h-2.5" />
+                                  تعديل / إرجاع
+                                </button>
                               )}
                             </td>
                             <td className="py-2 px-3 font-mono-num text-left text-amber-700 dark:text-amber-400 print:text-black">
@@ -1141,7 +1675,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
             <div className="flex items-start justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Banknote className={`w-5 h-5 ${settleAccount.type === 'customer' ? 'text-[#1E3A8A]' : 'text-[#D93B2B]'}`} />
+                  <Banknote className={`w-5 h-5 ${settleAccount.type === 'customer' ? 'text-[#17B34B]' : 'text-[#D93B2B]'}`} />
                   {settleAccount.type === 'customer' ? 'تحصيل من عميل' : 'سداد مستحقات لمورد'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
@@ -1167,42 +1701,94 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
             </div>
 
             <div className="space-y-3">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
-                    المبلغ المدفوع الآن
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSettleAmount(String(Math.round(settleAccount.balance * 100) / 100))
-                    }
-                    className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer"
-                  >
-                    سداد كامل الرصيد
-                  </button>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
+                      المبلغ المدفوع نقداً
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettleAmount(String(Math.round(settleAccount.balance * 100) / 100));
+                        setSettleDiscount('0');
+                      }}
+                      className="text-[11px] font-bold text-[#00A8E8] hover:underline cursor-pointer"
+                    >
+                      كامل الرصيد
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={settleAmount}
+                    onChange={(e) => setSettleAmount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
+                    autoFocus
+                  />
                 </div>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={settleAmount}
-                  onChange={(e) => setSettleAmount(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
-                  autoFocus
-                />
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
+                      {settleAccount.type === 'customer' ? 'خصم مسموح به' : 'خصم مكتسب'}
+                    </label>
+                    {Math.round((settleAccount.balance - Math.max(0, parseDecimalInput(settleAmount) ?? 0)) * 100) / 100 > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettleDiscount(
+                            String(
+                              Math.max(
+                                0,
+                                Math.round((settleAccount.balance - Math.max(0, parseDecimalInput(settleAmount) ?? 0)) * 100) / 100
+                              )
+                            )
+                          )
+                        }
+                        className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                      >
+                        الباقي خصم
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={settleDiscount}
+                    onChange={(e) => setSettleDiscount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-amber-500/40 text-amber-700 dark:text-amber-400"
+                  />
+                </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
-                    {settleAccount.type === 'customer' ? 'خصم مسموح به للعميل' : 'خصم مكتسب من المورد'}
-                  </label>
-                  <button type="button" onClick={() => setSettleDiscount(String(remainingAsDiscount(settleAccount.balance, Number(settleAmount) || 0)))} className="text-[11px] font-bold text-[#A16207] hover:underline cursor-pointer">الباقي خصم</button>
-                </div>
-                <input type="number" min="0" step="0.01" value={settleDiscount} onChange={(e) => setSettleDiscount(e.target.value)} className="w-full px-3 py-2 text-sm font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white" />
-                <p className="text-[11px] text-slate-500 mt-1">الخصم يُخصم من رصيد الحساب، ويدخل/يخرج من الخزينة النقدي فقط.</p>
-              </div>
+              {(() => {
+                const cashVal = Math.max(0, parseDecimalInput(settleAmount) ?? 0);
+                const discVal = Math.max(0, parseDecimalInput(settleDiscount) ?? 0);
+                const totalSettled = Math.round((cashVal + discVal) * 100) / 100;
+                const remainingAfter = Math.round((settleAccount.balance - totalSettled) * 100) / 100;
+                return (
+                  <div className="bg-slate-50 dark:bg-zinc-800/70 border border-black/10 dark:border-white/10 p-2.5 text-xs space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-slate-600 dark:text-zinc-300">
+                        إجمالي المخصوم من الحساب (نقدي + خصم):
+                      </span>
+                      <strong className="font-mono-num text-emerald-700 dark:text-emerald-400">
+                        {formatMoney(totalSettled, db.settings.currency)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-600 dark:text-zinc-300">المتبقي بعد العملية:</span>
+                      <strong className="font-mono-num text-slate-900 dark:text-white">
+                        {formatMoney(Math.max(0, remainingAfter), db.settings.currency)}
+                      </strong>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1260,7 +1846,7 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
                 type="submit"
                 className={`px-5 py-2 text-xs font-bold text-white cursor-pointer ${
                   settleAccount.type === 'customer'
-                    ? 'bg-[#1E3A8A] hover:bg-[#162C66]'
+                    ? 'bg-[#17B34B] hover:bg-[#149e42]'
                     : 'bg-[#D93B2B] hover:bg-[#c23123]'
                 }`}
               >
@@ -1271,24 +1857,140 @@ export function AccountsView({ db, onUpdateDb, onOpenTab }: AccountsViewProps) {
         </div>
       )}
 
-      {editVoucher && (
-        <VoucherEditModal db={db} voucher={editVoucher} onUpdateDb={onUpdateDb} onClose={() => setEditVoucher(null)} />
-      )}
-
+      {/* Direct Refund Modal (Customer Refund / Supplier Refund) */}
       {refundAccount && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print" role="dialog" aria-modal="true">
-          <form onSubmit={handleConfirmRefund} className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">{refundAccount.type === 'customer' ? 'رد مبلغ للعميل' : 'استرداد من المورد'} — {refundAccount.name}</h3>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">المبلغ</label>
-              <input type="number" min="0.01" step="0.01" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} required autoFocus className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white" />
+        <div
+          className="fixed inset-0 z-[60] bg-black/65 flex items-center justify-center p-4 no-print"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRefundAccount(null);
+          }}
+        >
+          <form
+            onSubmit={handleConfirmRefund}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <RotateCcw className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                  {refundAccount.type === 'customer' ? 'رد مبلغ نقدي للعميل' : 'استرداد مبلغ من المورد'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  {refundAccount.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRefundAccount(null)}
+                className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setRefundAccount(null)} className="px-4 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 cursor-pointer">إلغاء</button>
-              <button type="submit" className="px-5 py-2 text-xs font-bold bg-amber-600 text-white cursor-pointer">تأكيد</button>
+
+            <div className="bg-amber-500/10 border border-amber-500/30 p-2.5 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+              {refundAccount.type === 'customer'
+                ? 'سيتم خصم هذا المبلغ من الخزينة (سند صرف رد مبلغ) وتحديث رصيد العميل وكشف حسابه تلقائياً.'
+                : 'سيتم إضافة هذا المبلغ إلى الخزينة (سند قبض استرداد) وتحديث رصيد المورد وكشف حسابه تلقائياً.'}
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                  {refundAccount.type === 'customer' ? 'المبلغ المرتجع للعميل' : 'المبلغ المسترد من المورد'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full px-3 py-2 text-sm font-mono-num font-bold bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                    الخزينة / الحساب
+                  </label>
+                  <select
+                    value={refundTreasuryId}
+                    onChange={(e) => setRefundTreasuryId(e.target.value)}
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
+                  >
+                    {db.treasuryAccounts.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                    التاريخ
+                  </label>
+                  <input
+                    type="date"
+                    value={refundDate}
+                    onChange={(e) => setRefundDate(e.target.value)}
+                    className="w-full px-2.5 py-2 text-xs font-mono-num bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1">
+                  سبب الإرجاع / ملاحظات
+                </label>
+                <input
+                  type="text"
+                  value={refundNotes}
+                  onChange={(e) => setRefundNotes(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-zinc-800 border border-black/15 dark:border-white/15 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/10 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setRefundAccount(null)}
+                className="px-4 py-2 text-xs font-semibold border border-black/15 dark:border-white/15 text-slate-700 dark:text-zinc-200 cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+              >
+                تأكيد {refundAccount.type === 'customer' ? 'رد المبلغ' : 'الاسترداد'}
+              </button>
             </div>
           </form>
         </div>
+      )}
+
+      {editingVoucher && (
+        <EditVoucherModal
+          voucher={editingVoucher}
+          db={db}
+          onClose={() => setEditingVoucher(null)}
+          onSave={(updates: VoucherEditInput) => {
+            onUpdateDb((prev) => applyVoucherEdit(prev, editingVoucher, updates));
+            setSettleFeedback(
+              `تم تعديل السند رقم ${editingVoucher.number} وتحديث الخزينة وكشف الحساب بنجاح.`
+            );
+            setTimeout(() => setSettleFeedback(''), 4500);
+            setEditingVoucher(null);
+          }}
+        />
       )}
     </div>
   );
