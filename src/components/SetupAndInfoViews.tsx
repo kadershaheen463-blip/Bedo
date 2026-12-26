@@ -143,10 +143,11 @@ export function SetupView({
   }
 
   function handleResetDemo() {
+    if (!window.confirm('سيتم مسح البيانات الحالية والبدء بقاعدة بيانات فارغة تماماً بدون أي أصناف. متأكد؟')) return;
     const fresh = createSeedDatabase();
     onUpdateDb(() => fresh);
     setForm(fresh.settings);
-    setSavedMsg('تمت استعادة البيانات الافتراضية بنجاح.');
+    setSavedMsg('تم البدء بقاعدة بيانات فارغة بدون أي أصناف.');
     setTimeout(() => setSavedMsg(''), 3000);
   }
 
@@ -345,7 +346,7 @@ export function SetupView({
                 className="px-3.5 py-2 text-xs font-semibold border border-rose-500/40 text-rose-600 dark:text-rose-400 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                استعادة البيانات الافتراضية
+                بدء قاعدة بيانات فارغة
               </button>
             </div>
             <button

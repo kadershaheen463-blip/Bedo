@@ -86,3 +86,38 @@ test('corrupt saved data does not crash and returns a usable database', () => {
   assert.ok(Array.isArray(db.items));
   assert.ok(Array.isArray(db.invoices));
 });
+
+test('the default workspace starts clean with no demo items or transactions', () => {
+  const db = loadDatabase();
+  assert.equal(db.items.length, 0);
+  assert.equal(db.invoices.length, 0);
+  assert.equal(db.vouchers.length, 0);
+  assert.equal(db.installmentPlans.length, 0);
+  assert.ok(db.accounts.every((a) => a.id === 'acc_cash_cust'));
+  assert.ok(db.treasuryAccounts.every((t) => t.openingBalance === 0));
+  assert.equal(db.settings.openingCashBalance, 0);
+});
+
+test('existing default-workspace data is preserved and no catalog is injected', () => {
+  store.set(
+    'sahl_erp_db_v1',
+    JSON.stringify({
+      settings: { companyName: 'محلي' },
+      items: [],
+      accounts: [{ id: 'acc_mine', name: 'عميلي', type: 'customer' }],
+      invoices: [],
+      vouchers: [],
+    })
+  );
+  const db = loadDatabase();
+  assert.equal(db.items.length, 0);
+  assert.equal(db.accounts.length, 1);
+  assert.equal(db.accounts[0].id, 'acc_mine');
+});
+
+test('corrupt default data falls back clean without demo items', () => {
+  store.set('sahl_erp_db_v1', '{not json');
+  const db = loadDatabase();
+  assert.equal(db.items.length, 0);
+  assert.equal(db.invoices.length, 0);
+});

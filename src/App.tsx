@@ -45,7 +45,6 @@ import { InvoicesListView } from './components/InvoicesListView';
 import { LicensesAdminView } from './components/LicensesAdminView';
 import { LoginScreen } from './components/LoginScreen';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
-import { POLO_PLUMBING_ITEMS } from './data/poloCatalog';
 import { ReportsView } from './components/ReportsView';
 import { QuickTourView, SetupView, SupportAndLicenseView } from './components/SetupAndInfoViews';
 import { SystemStatsView } from './components/SystemStatsView';
@@ -70,7 +69,7 @@ const CLOUD_CACHE_KEY = 'shaheen_cloud_auth_cache_v1';
 const INITIAL_TAB: WorkspaceTab = {
   id: 'tab_home',
   type: 'home',
-  title: 'ابدأ مع شاهين',
+  title: 'ابدأ مع صقر',
   pinned: true,
 };
 
@@ -773,7 +772,7 @@ export default function App() {
 
   const topMenuItems: { label: string; type: WorkspaceTabType; title: string }[] = (
     [
-      { label: 'برنامج شاهين', type: 'home', title: 'ابدأ مع شاهين' },
+      { label: 'برنامج صقر', type: 'home', title: 'ابدأ مع صقر' },
       { label: 'البضاعة', type: 'inventory', title: 'البضاعة والأصناف' },
       { label: 'الحسابات', type: 'accounts', title: 'الحسابات' },
       { label: 'الخزينة', type: 'treasury', title: 'الخزينة' },
@@ -784,7 +783,7 @@ export default function App() {
       { label: 'تقسيط', type: 'installments', title: 'نظام التقسيط' },
       { label: 'كبونات الصناعية', type: 'coupons', title: 'كبونات الصناعية' },
       { label: 'مساعدة', type: 'tour', title: 'أهلاً بكم' },
-      { label: 'اشتراكي', type: 'setup', title: 'إعداد شاهين' },
+      { label: 'اشتراكي', type: 'setup', title: 'إعداد صقر' },
       ...(isSuperAdmin
         ? [{ label: 'التراخيص', type: 'licenses' as WorkspaceTabType, title: 'إدارة التراخيص والمبيعات' }]
         : []),
@@ -798,9 +797,9 @@ export default function App() {
         {/* Title & License Info Row */}
         <div className="px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 text-xs">
           <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-800 dark:text-zinc-200">
-            <span className="inline-flex items-center gap-1.5 text-[#17B34B] font-bold">
-              <SahlBrandIcon className="w-4 h-4" />
-              شاهين لإدارة الأعمال
+            <span className="inline-flex items-center gap-1.5 text-[#1E3A8A] font-bold">
+              <SahlBrandIcon className="w-8 h-8 shrink-0" />
+              صقر لإدارة الأعمال
             </span>
             <span className="text-slate-400 dark:text-zinc-600">||</span>
             <span>نسخة مرخصة لـ : {db.settings.licensedTo}</span>
@@ -910,45 +909,10 @@ export default function App() {
             <span>يوجد {joinRequests.length} طلب انضمام جهاز جديد للمزامنة السحابية</span>
             <button
               type="button"
-              onClick={() => openTab('setup', 'إعداد شاهين')}
+              onClick={() => openTab('setup', 'إعداد صقر')}
               className="px-2.5 py-0.5 bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
             >
               مراجعة الطلبات
-            </button>
-          </div>
-        )}
-        {!isCashier &&
-          activeWorkspaceId === DEFAULT_OWNER_WORKSPACE_ID &&
-          cloudItemsReady &&
-          !db.items.some((it) => it.id.startsWith('itm_polo_')) && (
-          <div className="bg-[#00A8E8] text-white px-4 py-1.5 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
-            <span>
-              قائمة أصناف بولو إيجيبت وبروج وأوستن (499 صنف سباكة) جاهزة للإضافة للبضاعة ومزامنتها لجميع الأجهزة
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                updateDb((prev) => {
-                  const existingIds = new Set(prev.items.map((it) => it.id));
-                  const existingNames = new Set(prev.items.map((it) => it.name.trim().toLowerCase()));
-                  const whMainId = prev.warehouses[0]?.id || 'wh_main';
-                  const whBranchId = prev.warehouses[1]?.id;
-                  const toAdd = POLO_PLUMBING_ITEMS.filter(
-                    (polo) =>
-                      !existingIds.has(polo.id) &&
-                      !existingNames.has(polo.name.trim().toLowerCase())
-                  ).map((polo) => {
-                    const stocks: Record<string, number> = { [whMainId]: 20 };
-                    if (whBranchId) stocks[whBranchId] = 5;
-                    return { ...polo, stocks };
-                  });
-                  return toAdd.length > 0 ? { ...prev, items: [...prev.items, ...toAdd] } : prev;
-                });
-                openTab('inventory', 'البضاعة والأصناف');
-              }}
-              className="px-3 py-1 bg-slate-950 hover:bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
-            >
-              إضافة الـ 499 صنف للبضاعة الآن
             </button>
           </div>
         )}
@@ -1301,7 +1265,7 @@ export default function App() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => openTab('setup', 'إعداد شاهين')}
+              onClick={() => openTab('setup', 'إعداد صقر')}
               className="px-4 py-2 bg-[#1D5BB8] hover:bg-[#184da0] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" />
