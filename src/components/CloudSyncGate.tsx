@@ -32,6 +32,7 @@ import {
   buildWhatsAppUrl,
   normalizeLicenseCode,
   renewWorkspaceLicense,
+  startFreeTrialAndCreateWorkspace,
   saveMemberUserProfile,
 } from '../lib/licensing';
 import { createSeedDatabase, loadDatabase, saveActiveWorkspaceId } from '../store/erpStore';
@@ -64,6 +65,7 @@ function mapLicenseError(err: unknown): string {
   const code = err instanceof Error ? err.message : String(err || '');
   if (code.includes('INVALID_CODE')) return 'يرجى إدخال كود ترخيص صحيح (مثال: SHN-XXXX-XXXX-XXXX).';
   if (code.includes('NOT_FOUND')) return 'كود الترخيص غير موجود. تأكد من كتابته بشكل صحيح.';
+  if (code.includes('TRIAL_ALREADY_USED')) return 'استخدمت التجربة المجانية بالفعل على هذا الحساب. فعّل اشتراكًا بكود أو تواصل مع الدعم.';
   if (code.includes('ALREADY_USED')) return 'هذا الكود مستخدم أو موقوف بالفعل. تواصل مع الموزع للحصول على كود جديد.';
   if (code.toLowerCase().includes('permission')) {
     return 'تم رفض العملية. تأكد أن الكود متاح وغير مستخدم وأن حساب Google موثّق.';
@@ -94,10 +96,9 @@ export function CloudSyncGate({
   const [busy, setBusy] = useState(false);
 
   // Onboarding mode for new non-owner accounts
-  const [onboardingMode, setOnboardingMode] = useState<'activate' | 'join'>('activate');
+  const [onboardingMode, setOnboardingMode] = useState<'trial' | 'activate' | 'join'>('trial');
   const [licenseCode, setLicenseCode] = useState('');
   const [companyName, setCompanyName] = useState('');
-  const [includeSampleCatalog, setIncludeSampleCatalog] = useState(false);
 
   // Employee join request fields
   const [joinWorkspaceId, setJoinWorkspaceId] = useState(
@@ -209,7 +210,6 @@ export function CloudSyncGate({
               vouchers: [],
               warehouseOps: [],
               installmentPlans: [],
-              coupons: [],
             }
           : base;
 
@@ -224,6 +224,56 @@ export function CloudSyncGate({
       onAccessGranted();
     } catch {
       setAuthError('تعذر إنشاء مساحة العمل السحابية. يرجى المحاولة مرة أخرى.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function buildInitialData() {
+    const seed = createSeedDatabase();
+    return {
+      ...seed,
+      settings: {
+        ...seed.settings,
+        companyName: companyName.trim(),
+        licensedTo: companyName.trim(),
+        openingCashBalance: 0,
+      },
+      users: seed.users.map((u) =>
+        u.id === 'usr_admin' ? { ...u, name: firebaseUser?.displayName || 'مدير النظام' } : u
+      ),
+      warehouses: [seed.warehouses[0]],
+      treasuryAccounts: seed.treasuryAccounts.map((t) => ({ ...t, openingBalance: 0 })),
+      items: [],
+      accounts: seed.accounts.filter((a) => a.id === 'acc_cash_cust'),
+      invoices: [],
+      vouchers: [],
+      warehouseOps: [],
+      installmentPlans: [],
+    };
+  }
+
+  async function handleStartFreeTrial(e: React.FormEvent) {
+    e.preventDefault();
+    if (!firebaseUser) return;
+    if (!companyName.trim()) {
+      setAuthError('يرجى كتابة اسم الشركة أو المحل.');
+      return;
+    }
+    setAuthError('');
+    setBusy(true);
+    try {
+      const { workspaceId: newWsId } = await startFreeTrialAndCreateWorkspace(
+        firebaseUser,
+        companyName.trim(),
+        buildInitialData(),
+        false
+      );
+      saveActiveWorkspaceId(newWsId);
+      onWorkspaceSelected(newWsId);
+      onAccessGranted();
+    } catch (err) {
+      setAuthError(mapLicenseError(err));
     } finally {
       setBusy(false);
     }
@@ -244,35 +294,12 @@ export function CloudSyncGate({
     setAuthError('');
     setBusy(true);
     try {
-      const seed = createSeedDatabase();
-      const initialData = {
-        ...seed,
-        settings: {
-          ...seed.settings,
-          companyName: companyName.trim(),
-          licensedTo: companyName.trim(),
-          openingCashBalance: 0,
-        },
-        users: seed.users.map((u) =>
-          u.id === 'usr_admin' ? { ...u, name: firebaseUser.displayName || 'مدير النظام' } : u
-        ),
-        warehouses: [seed.warehouses[0]],
-        treasuryAccounts: seed.treasuryAccounts.map((t) => ({ ...t, openingBalance: 0 })),
-        items: includeSampleCatalog ? seed.items : [],
-        accounts: seed.accounts.filter((a) => a.id === 'acc_cash_cust'),
-        invoices: [],
-        vouchers: [],
-        warehouseOps: [],
-        installmentPlans: [],
-        coupons: [],
-      };
-
       const { workspaceId: newWsId } = await activateLicenseAndCreateWorkspace(
         firebaseUser,
         cleanCode,
         companyName.trim(),
-        initialData,
-        includeSampleCatalog
+        buildInitialData(),
+        false
       );
       saveActiveWorkspaceId(newWsId);
       onWorkspaceSelected(newWsId);
@@ -333,7 +360,7 @@ export function CloudSyncGate({
       >
         <div className="bg-zinc-900 border border-white/15 px-6 py-5 space-y-4 max-w-sm w-full">
           <div className="flex items-center gap-3 text-sm font-semibold">
-            <Loader2 className="w-5 h-5 animate-spin text-[#17B34B] shrink-0" />
+            <Loader2 className="w-5 h-5 animate-spin text-[#E5C558] shrink-0" />
             <span>جاري التحقق من الحساب والترخيص...</span>
           </div>
           {onContinueOffline && (
@@ -360,11 +387,11 @@ export function CloudSyncGate({
         <div className="w-full max-w-2xl bg-zinc-900 border border-white/15 p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-[#17B34B] text-white flex items-center justify-center">
-                <SahlBrandIcon className="w-8 h-8" />
+              <div className="w-16 h-16 bg-white rounded-xl shrink-0 flex items-center justify-center p-1">
+                <SahlBrandIcon className="w-full h-full" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-white">شاهين لإدارة الأعمال — النسخة السحابية</h1>
+                <h1 className="text-xl font-bold text-white">صقر لإدارة الأعمال — النسخة السحابية</h1>
                 <p className="text-xs text-zinc-400 mt-0.5">
                   نظام محاسبة ومخازن وفواتير معزول لكل شركة مع مزامنة فورية بين الكمبيوتر والهاتف
                 </p>
@@ -374,13 +401,14 @@ export function CloudSyncGate({
           </div>
 
           <div className="bg-zinc-800/80 border border-white/10 p-4 space-y-2 text-xs text-zinc-300 leading-relaxed">
-            <div className="flex items-center gap-2 text-[#17B34B] font-bold">
+            <div className="flex items-center gap-2 text-[#E5C558] font-bold">
               <Cloud className="w-4 h-4" />
-              <span>تسجيل الدخول للبدء أو تفعيل كود الترخيص</span>
+              <span>جرّب صقر مجانًا 10 أيام أو فعّل اشتراكك</span>
             </div>
             <p>
-              سجّل بحساب Google لربط هذا الجهاز بشركتك، أو لتفعيل اشتراك شركة جديدة بكود ترخيص، أو
-              للانضمام كموظف إلى شركة مفعّلة.
+              سجّل بحساب Google لبدء تجربة مجانية 10 أيام لشركة جديدة، أو لربط هذا الجهاز بشركتك، أو
+              لتفعيل اشتراك بكود ترخيص، أو للانضمام كموظف إلى شركة مفعّلة. بعد التجربة: 199 جنيهًا
+              شهريًا أو 1,990 سنويًا أو 5,990 مدى الحياة.
             </p>
           </div>
 
@@ -397,7 +425,7 @@ export function CloudSyncGate({
                 type="button"
                 disabled={busy}
                 onClick={handleGoogleSignIn}
-                className="w-full py-3 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full py-3 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
                 متابعة بحساب Google
@@ -411,7 +439,7 @@ export function CloudSyncGate({
                 className={`w-full py-3 text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                   isOnline
                     ? 'bg-zinc-800 hover:bg-zinc-700 border border-white/15 text-zinc-100'
-                    : 'bg-[#17B34B] hover:bg-[#149e42] text-white'
+                    : 'bg-[#1E3A8A] hover:bg-[#162C66] text-white'
                 }`}
               >
                 العمل بدون إنترنت الآن (الحفظ محلياً والمزامنة لاحقاً)
@@ -456,7 +484,7 @@ export function CloudSyncGate({
             <button
               type="button"
               onClick={onRetryConnection}
-              className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold cursor-pointer"
+              className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold cursor-pointer"
             >
               إعادة المحاولة الآن
             </button>
@@ -489,7 +517,7 @@ export function CloudSyncGate({
               {isSuspended ? <Ban className="w-6 h-6 shrink-0" /> : <Clock className="w-6 h-6 shrink-0" />}
               <div>
                 <h2 className="text-base font-bold text-white">
-                  {isSuspended ? 'تم إيقاف هذا الترخيص مؤقتاً' : 'انتهت صلاحية الاشتراك'}
+                  {isSuspended ? 'تم إيقاف هذا الترخيص مؤقتاً' : activeLicense?.plan === 'trial' ? 'انتهت التجربة المجانية' : 'انتهت صلاحية الاشتراك'}
                 </h2>
                 <p className="text-xs text-zinc-400">{firebaseUser.email}</p>
               </div>
@@ -512,9 +540,9 @@ export function CloudSyncGate({
               </p>
             ) : (
               <p>
-                انتهت مدة ترخيص شركتك بتاريخ{' '}
+                {activeLicense?.plan === 'trial' ? 'انتهت تجربتك المجانية (10 أيام) بتاريخ ' : 'انتهت مدة ترخيص شركتك بتاريخ '}
                 <strong className="font-mono-num text-amber-300">{activeLicense?.expiresAt || 'غير محدد'}</strong>.
-                بياناتك محفوظة بأمان، أدخل كود تجديد جديد بالأسفل لاستكمال العمل فوراً.
+                بياناتك محفوظة بأمان، أدخل كود اشتراك جديد بالأسفل لاستكمال العمل فوراً (199 جنيهًا شهريًا أو 1,990 سنويًا أو 5,990 مدى الحياة).
               </p>
             )}
             {activeLicense?.code && (
@@ -558,7 +586,7 @@ export function CloudSyncGate({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
                 تجديد الاشتراك الآن
@@ -581,11 +609,11 @@ export function CloudSyncGate({
                 supportConfig.whatsappPhone,
                 isSuspended
                   ? `السلام عليكم، أرجو المساعدة في إعادة تفعيل ترخيص ${activeLicense?.code || activeWorkspaceId} (${firebaseUser.email || ''}).`
-                  : `السلام عليكم، أرغب في تجديد اشتراك نظام شاهين للترخيص ${activeLicense?.code || activeWorkspaceId} (${firebaseUser.email || ''}).`
+                  : `السلام عليكم، أرغب في تجديد اشتراك نظام صقر للترخيص ${activeLicense?.code || activeWorkspaceId} (${firebaseUser.email || ''}).`
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
+              className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
             >
               <MessageCircle className="w-4 h-4" />
               {isSuspended ? 'تواصل عبر واتساب لإعادة التفعيل' : 'تواصل عبر واتساب لتجديد الاشتراك'}
@@ -606,9 +634,9 @@ export function CloudSyncGate({
         <div className="w-full max-w-2xl bg-zinc-900 border border-white/15 p-6 sm:p-8 space-y-5">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
             <div className="flex items-center gap-3">
-              <Database className="w-7 h-7 text-[#17B34B]" />
+              <Database className="w-7 h-7 text-[#E5C558]" />
               <div>
-                <h2 className="text-lg font-bold">تهيئة قاعدة بيانات شاهين الرئيسية</h2>
+                <h2 className="text-lg font-bold">تهيئة قاعدة بيانات صقر الرئيسية</h2>
                 <p className="text-xs text-zinc-400">الحساب المتصل: {firebaseUser.email}</p>
               </div>
             </div>
@@ -639,11 +667,11 @@ export function CloudSyncGate({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleInitOwnerWorkspace('local_or_seed')}
-                className="p-4 bg-[#17B34B] hover:bg-[#149e42] text-white text-right space-y-1 cursor-pointer disabled:opacity-50"
+                className="p-4 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-right space-y-1 cursor-pointer disabled:opacity-50"
               >
                 <div className="font-bold text-sm flex items-center gap-2">
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
-                  رفع دليل السباكة والبيانات الحالية للسحابة
+                  رفع البيانات الحالية للسحابة
                 </div>
                 <div className="text-xs text-white/85">
                   يرفع الأصناف والحسابات والفواتير الموجودة لتظهر للجميع فوراً.
@@ -678,11 +706,11 @@ export function CloudSyncGate({
         <div className="w-full max-w-xl bg-zinc-900 border border-white/15 p-6 sm:p-7 space-y-5">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 bg-[#17B34B] text-white flex items-center justify-center">
-                <SahlBrandIcon className="w-6 h-6" />
+              <div className="w-14 h-14 bg-white rounded-xl shrink-0 flex items-center justify-center p-1">
+                <SahlBrandIcon className="w-full h-full" />
               </div>
               <div>
-                <h2 className="text-base font-bold">مرحباً بك في شاهين لإدارة الأعمال</h2>
+                <h2 className="text-base font-bold">مرحباً بك في صقر لإدارة الأعمال</h2>
                 <p className="text-xs text-zinc-400">{firebaseUser.email}</p>
               </div>
             </div>
@@ -697,7 +725,23 @@ export function CloudSyncGate({
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 border border-white/15 bg-zinc-800/60">
+          <div className="grid grid-cols-3 border border-white/15 bg-zinc-800/60">
+            <button
+              type="button"
+              onClick={() => {
+                setOnboardingMode('trial');
+                setAuthError('');
+                setReqSent(false);
+              }}
+              className={`py-2.5 px-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                onboardingMode === 'trial'
+                  ? 'bg-[#A16207] text-white'
+                  : 'text-zinc-300 hover:bg-zinc-700/60'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              تجربة مجانية 10 أيام
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -707,12 +751,12 @@ export function CloudSyncGate({
               }}
               className={`py-2.5 px-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 onboardingMode === 'activate'
-                  ? 'bg-[#17B34B] text-white'
+                  ? 'bg-[#1E3A8A] text-white'
                   : 'text-zinc-300 hover:bg-zinc-700/60'
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
-              تفعيل شركة جديدة بكود
+              تفعيل بكود
             </button>
             <button
               type="button"
@@ -722,16 +766,53 @@ export function CloudSyncGate({
               }}
               className={`py-2.5 px-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 onboardingMode === 'join'
-                  ? 'bg-[#00A8E8] text-white'
+                  ? 'bg-[#A16207] text-white'
                   : 'text-zinc-300 hover:bg-zinc-700/60'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              الانضمام كموظف لشركة
+              انضمام كموظف
             </button>
           </div>
 
-          {onboardingMode === 'activate' ? (
+          {onboardingMode === 'trial' ? (
+            <form onSubmit={handleStartFreeTrial} className="space-y-4">
+              <div className="bg-[#A16207]/15 border border-[#A16207]/50 p-3.5 text-xs text-zinc-200 leading-relaxed">
+                <strong className="text-[#E5C558] block text-sm">10 أيام سماح مجانًا لأي مستخدم جديد</strong>
+                جرّب صقر كاملًا دون كود أو دفع. سيظهر لك عدد الأيام المتبقية وتنبيه قبل انتهاء
+                التجربة، وبعدها الاشتراك 199 جنيهًا شهريًا أو 1,990 سنويًا أو 5,990 مدى الحياة.
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">اسم الشركة أو المحل</label>
+                <input
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="مثال: شركة النور للتجارة"
+                  className="w-full px-3 py-2 text-sm bg-zinc-800 border border-white/15 text-white"
+                  required
+                />
+              </div>
+
+
+              {authError && (
+                <div className="flex items-center gap-2 text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 bg-[#A16207] hover:bg-[#854D0E] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+                ابدأ التجربة المجانية 10 أيام
+              </button>
+            </form>
+          ) : onboardingMode === 'activate' ? (
             <form onSubmit={handleActivateLicense} className="space-y-4">
               <p className="text-xs text-zinc-300 leading-relaxed">
                 أدخل كود الترخيص الذي حصلت عليه لإنشاء مساحة عمل سحابية مستقلة خاصة بشركتك وبياناتك
@@ -763,18 +844,6 @@ export function CloudSyncGate({
                 />
               </div>
 
-              <label className="flex items-start gap-2.5 p-3 bg-zinc-800/70 border border-white/10 text-xs text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeSampleCatalog}
-                  onChange={(e) => setIncludeSampleCatalog(e.target.checked)}
-                  className="mt-0.5 accent-[#17B34B]"
-                />
-                <span>
-                  <strong className="text-white block">إضافة دليل أصناف تجريبي (سباكة)</strong>
-                  اتركها غير محددة إذا كنت تريد البدء بقاعدة بيانات فارغة تماماً لإدخال أصنافك الخاصة.
-                </span>
-              </label>
 
               {authError && (
                 <div className="flex items-center gap-2 text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-2">
@@ -786,7 +855,7 @@ export function CloudSyncGate({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 bg-[#1E3A8A] hover:bg-[#162C66] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Building2 className="w-4 h-4" />}
                 تفعيل وإنشاء مساحة عمل الشركة
@@ -859,7 +928,7 @@ export function CloudSyncGate({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 bg-[#00A8E8] hover:bg-[#0097d1] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 bg-[#A16207] hover:bg-[#854D0E] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 إرسال طلب الانضمام
@@ -880,7 +949,7 @@ export function CloudSyncGate({
       <div className="w-full max-w-lg bg-zinc-900 border border-white/15 p-6 space-y-5">
         <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
           <div className="flex items-center gap-2.5">
-            <UserPlus className="w-6 h-6 text-[#00A8E8]" />
+            <UserPlus className="w-6 h-6 text-[#A16207]" />
             <div>
               <h2 className="text-base font-bold">طلب الانضمام لفريق العمل</h2>
               <p className="text-xs text-zinc-400">
@@ -905,7 +974,7 @@ export function CloudSyncGate({
               تم إرسال طلب الانضمام بنجاح
             </div>
             <p className="text-xs text-zinc-300 leading-relaxed">
-              في انتظار موافقة مدير الشركة من شاشة «إعداد شاهين &gt; المزامنة السحابية والأجهزة
+              في انتظار موافقة مدير الشركة من شاشة «إعداد صقر &gt; المزامنة السحابية والأجهزة
               المتصلة». بمجرد الموافقة سيفتح البرنامج تلقائياً دون الحاجة لتحديث الصفحة.
             </p>
           </div>
@@ -950,7 +1019,7 @@ export function CloudSyncGate({
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 bg-[#00A8E8] hover:bg-[#0097d1] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-2.5 bg-[#A16207] hover:bg-[#854D0E] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               إرسال طلب الانضمام
