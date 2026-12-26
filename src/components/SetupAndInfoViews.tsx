@@ -33,6 +33,7 @@ import {
   getPlanLabel,
 } from '../lib/licensing';
 import { daysUntilExpiry } from '../lib/licenseAdmin';
+import { createBackup, parseBackup } from '../lib/backup';
 import { createSeedDatabase, getRoleLabel, uid } from '../store/erpStore';
 import {
   CompanySettings,
@@ -103,11 +104,11 @@ export function SetupView({
   }
 
   function handleExportBackup() {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(createBackup(db), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `shaheen-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `saqr-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -117,33 +118,23 @@ export function SetupView({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || '')) as Partial<ErpDatabase>;
-        if (!parsed.items || !parsed.accounts || !parsed.invoices) {
-          setSavedMsg('ملف النسخة الاحتياطية غير صالح.');
-          return;
+      const result = parseBackup(String(reader.result || ''), createSeedDatabase());
+      if (!result.ok) {
+        setSavedMsg(result.error);
+      } else {
+        const { summary } = result;
+        const when = result.exportedAt ? `\nتاريخ النسخة: ${result.exportedAt.slice(0, 10)}` : '';
+        const confirmed = window.confirm(
+          `استعادة النسخة الاحتياطية ستستبدل البيانات الحالية.\n` +
+            `الأصناف: ${summary.items} — الحسابات: ${summary.accounts} — الفواتير: ${summary.invoices} — السندات: ${summary.vouchers} — خطط التقسيط: ${summary.installmentPlans}${when}\n\nمتأكد؟`
+        );
+        if (confirmed) {
+          onUpdateDb(() => result.db);
+          setForm(result.db.settings);
+          setSavedMsg('تمت استعادة النسخة الاحتياطية بنجاح.');
+        } else {
+          setSavedMsg('تم إلغاء الاستعادة، البيانات الحالية كما هي.');
         }
-        const fallback = createSeedDatabase();
-        const nextDb: ErpDatabase = {
-          settings: { ...fallback.settings, ...(parsed.settings ?? {}) },
-          users: parsed.users?.length ? parsed.users : fallback.users,
-          treasuryAccounts: parsed.treasuryAccounts?.length
-            ? parsed.treasuryAccounts
-            : fallback.treasuryAccounts,
-          warehouses: parsed.warehouses?.length ? parsed.warehouses : fallback.warehouses,
-          items: parsed.items,
-          accounts: parsed.accounts,
-          invoices: parsed.invoices,
-          vouchers: parsed.vouchers ?? [],
-          warehouseOps: parsed.warehouseOps ?? [],
-          installmentPlans: parsed.installmentPlans ?? [],
-          coupons: Array.isArray(parsed.coupons) ? parsed.coupons : [],
-        };
-        onUpdateDb(() => nextDb);
-        setForm(nextDb.settings);
-        setSavedMsg('تمت استعادة النسخة الاحتياطية بنجاح.');
-      } catch {
-        setSavedMsg('تعذر قراءة ملف النسخة الاحتياطية.');
       }
       e.target.value = '';
       setTimeout(() => setSavedMsg(''), 3500);
