@@ -88,8 +88,8 @@ service cloud.firestore {
         isValidId(data.id) &&
         isValidId(data.ownerUid) &&
         isValidNonEmptyStr(data.ownerEmail, 160) &&
-        isValidNonEmptyStr(data.companyName, 120) &&
-        isValidNonEmptyStr(data.licensedTo, 120) &&
+        isValidStr(data.companyName, 120) &&
+        isValidStr(data.licensedTo, 120) &&
         isValidNonEmptyStr(data.currency, 16) &&
         data.defaultTaxRate is number &&
         isValidStr(data.phone, 40) &&
@@ -226,7 +226,7 @@ service cloud.firestore {
           'id', 'number', 'docType', 'date', 'warehouseId', 'warehouseName',
           'accountId', 'accountName', 'treasuryAccountId', 'treasuryAccountName',
           'lines', 'subtotal', 'discountTotal', 'taxRate', 'taxAmount', 'netTotal',
-          'paidAmount', 'remainingAmount', 'notes', 'convertedToSaleId',
+          'paidAmount', 'settlementDiscountTotal', 'remainingAmount', 'notes', 'convertedToSaleId',
           'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.id == invoiceId &&
@@ -250,6 +250,7 @@ service cloud.firestore {
         data.taxAmount is number &&
         data.netTotal is number &&
         data.paidAmount is number &&
+        (!('settlementDiscountTotal' in data) || (data.settlementDiscountTotal is number && data.settlementDiscountTotal >= 0)) &&
         data.remainingAmount is number &&
         isValidStr(data.notes, 500) &&
         isValidStr(data.convertedToSaleId, 128) &&
@@ -266,7 +267,7 @@ service cloud.firestore {
           'category', 'notes', 'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'number', 'type', 'date', 'amount', 'discountAmount', 'treasuryAccountId',
+          'id', 'number', 'type', 'date', 'amount', 'discountAmount', 'settlementDiscount', 'treasuryAccountId',
           'treasuryAccountName', 'accountId', 'accountName', 'linkedInvoiceId',
           'category', 'notes', 'createdByUid', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
@@ -278,6 +279,7 @@ service cloud.firestore {
         data.amount is number &&
         data.amount >= 0 &&
         (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0)) &&
+        (!('settlementDiscount' in data) || (data.settlementDiscount is number && data.settlementDiscount >= 0)) &&
         isValidStr(data.treasuryAccountId, 128) &&
         isValidStr(data.treasuryAccountName, 100) &&
         isValidStr(data.accountId, 128) &&

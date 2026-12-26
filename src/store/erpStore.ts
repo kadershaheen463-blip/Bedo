@@ -121,35 +121,33 @@ export function createSeedDatabase(): ErpDatabase {
   // downloader/workspace starts empty and adds their own data.
   return {
     settings: {
-      companyName: 'صقر',
-      licensedTo: 'صقر',
-      userName: 'مدير النظام',
+      companyName: '',
+      licensedTo: '',
+      userName: '',
       activeUserId: 'usr_admin',
       currency: 'ج.م',
       defaultTaxRate: 0,
       phone: '',
       address: '',
-      invoiceFooter: 'شكراً لتعاملكم معنا — البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق الشروط.',
+      invoiceFooter: '',
       openingCashBalance: 0,
     },
     users: [{ id: 'usr_admin', name: 'مدير النظام', role: 'admin', pin: '0000' }],
     treasuryAccounts: [
       { id: 'trs_cash', name: 'الخزينة الرئيسية (نقدي)', kind: 'cash', openingBalance: 0 },
-      { id: 'trs_wallet', name: 'محفظة إلكترونية / إنستاباي', kind: 'wallet', openingBalance: 0 },
-      { id: 'trs_bank', name: 'حساب البنك / ماكينة فيزا', kind: 'bank', openingBalance: 0 },
     ],
-    warehouses: [{ id: 'wh_main', name: 'المخزن الرئيسي', location: 'الفرع الرئيسي' }],
+    warehouses: [{ id: 'wh_main', name: 'المخزن الرئيسي', location: '' }],
     items: [],
     accounts: [
       {
         id: 'acc_cash_cust',
         name: 'عميل نقدي',
         type: 'customer',
-        phone: '-',
-        address: 'مبيعات مباشرة',
+        phone: '',
+        address: '',
         openingBalance: 0,
         balance: 0,
-        notes: 'الحساب الافتراضي للمبيعات النقدية السريعة',
+        notes: '',
         createdAt: today,
       },
     ],
@@ -175,10 +173,10 @@ export function loadDatabase(workspaceId?: string): ErpDatabase {
     const mergedSettings = { ...fallback.settings, ...(parsed.settings ?? {}) };
     if (storageKey === STORAGE_KEY) {
       if (mergedSettings.companyName === 'اسم المشروع') {
-        mergedSettings.companyName = 'صقر';
+        mergedSettings.companyName = '';
       }
       if (mergedSettings.licensedTo === 'JUSTAGAIN') {
-        mergedSettings.licensedTo = 'صقر';
+        mergedSettings.licensedTo = '';
       }
     }
     const treasuryAccounts = parsed.treasuryAccounts?.length

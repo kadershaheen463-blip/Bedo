@@ -1169,7 +1169,7 @@ export function CouponsView({
                     list="technician-name-suggestions"
                     value={technicianName}
                     onChange={(e) => setTechnicianName(e.target.value)}
-                    placeholder="مثال: الأسطى محمد أحمد"
+                    placeholder="اسم الصناعي"
                     className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-[#E67E22]"
                     required
                   />

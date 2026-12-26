@@ -916,40 +916,6 @@ export default function App() {
             </button>
           </div>
         )}
-        {!isCashier &&
-          activeWorkspaceId === DEFAULT_OWNER_WORKSPACE_ID &&
-          cloudItemsReady &&
-          db.items.some((it) => {
-            if (!it.id.startsWith('itm_polo_') || it.salePrice <= 0) return false;
-            const oldCost20 = Math.round(it.salePrice * 0.8 * 100) / 100;
-            const newCost16 = Math.round(it.salePrice * 0.84 * 100) / 100;
-            return Math.abs(it.costPrice - oldCost20) < 0.02 && it.costPrice !== newCost16;
-          }) && (
-            <div className="bg-emerald-600 text-white px-4 py-1.5 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
-              <span>
-                تحديث أسعار التكلفة لقائمة بولو وبروج بخصم 16% من سعر البيع جاهز للمزامنة لجميع الأجهزة
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  updateDb((prev) => ({
-                    ...prev,
-                    items: prev.items.map((it) => {
-                      if (it.id.startsWith('itm_polo_') && it.salePrice > 0) {
-                        const newCost16 = Math.round(it.salePrice * 0.84 * 100) / 100;
-                        return { ...it, costPrice: newCost16 };
-                      }
-                      return it;
-                    }),
-                  }));
-                  openTab('inventory', 'البضاعة والأصناف');
-                }}
-                className="px-3 py-1 bg-slate-950 hover:bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
-              >
-                تطبيق خصم 16% للتكلفة الآن
-              </button>
-            </div>
-          )}
 
         {/* MDI Document Tabs Bar */}
         <div

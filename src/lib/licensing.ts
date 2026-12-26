@@ -391,8 +391,7 @@ export async function activateLicenseAndCreateWorkspace(
   user: User,
   rawCode: string,
   companyName: string,
-  initialDb: ErpDatabase,
-  includeCatalog: boolean
+  initialDb: ErpDatabase
 ): Promise<{ workspaceId: string; license: LicenseRecord }> {
   const code = normalizeLicenseCode(rawCode);
   if (!code || code.length < 6) {
@@ -410,7 +409,7 @@ export async function activateLicenseAndCreateWorkspace(
   const workspaceId = sanitizeFirestoreId(`ws_${shortUid}_${Date.now().toString(36)}`, 'ws');
   const existingProfile = await getUserProfile(user.uid).catch(() => null);
   const s = initialDb.settings;
-  const finalCompany = clipNonEmpty(companyName, 'شركتي', 120);
+  const finalCompany = clipNonEmpty(companyName, '', 120);
 
   // Step 1: Atomically create workspace + claim license + write userProfile
   const batch = writeBatch(db);
@@ -426,7 +425,7 @@ export async function activateLicenseAndCreateWorkspace(
     address: clip(s.address, 240),
     invoiceFooter: clip(`شكراً لتعاملكم معنا — ${finalCompany}`, 400),
     openingCashBalance: 0,
-    seeded: includeCatalog,
+    seeded: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -496,8 +495,7 @@ export function freeTrialLicenseCode(uid: string): string {
 export async function startFreeTrialAndCreateWorkspace(
   user: User,
   companyName: string,
-  initialDb: ErpDatabase,
-  includeCatalog: boolean
+  initialDb: ErpDatabase
 ): Promise<{ workspaceId: string; license: LicenseRecord }> {
   const code = freeTrialLicenseCode(user.uid);
   const existingTrial = await getLicenseByCode(code).catch(() => null);
@@ -512,7 +510,7 @@ export async function startFreeTrialAndCreateWorkspace(
   const shortUid = user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toLowerCase() || 'usr';
   const workspaceId = sanitizeFirestoreId(`ws_${shortUid}_${Date.now().toString(36)}`, 'ws');
   const s = initialDb.settings;
-  const finalCompany = clipNonEmpty(companyName, 'شركتي', 120);
+  const finalCompany = clipNonEmpty(companyName, '', 120);
   const expiresAt = computeExpiryDate('trial');
   const license: LicenseRecord = {
     code,
@@ -543,7 +541,7 @@ export async function startFreeTrialAndCreateWorkspace(
     address: clip(s.address, 240),
     invoiceFooter: clip(`شكراً لتعاملكم معنا — ${finalCompany}`, 400),
     openingCashBalance: 0,
-    seeded: includeCatalog,
+    seeded: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

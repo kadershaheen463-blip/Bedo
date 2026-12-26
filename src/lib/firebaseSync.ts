@@ -226,6 +226,7 @@ function serializeInvoice(
     taxAmount: num(inv.taxAmount, 0),
     netTotal: num(inv.netTotal, 0),
     paidAmount: num(inv.paidAmount, 0),
+    settlementDiscountTotal: num(inv.settlementDiscountTotal, 0),
     remainingAmount: num(inv.remainingAmount, 0),
     notes: clip(inv.notes, 500),
     convertedToSaleId: clip(inv.convertedToSaleId, 128),
@@ -253,6 +254,7 @@ function serializeVoucher(
     date: clipNonEmpty(v.date, todayISO(), 20),
     amount: Math.max(0, num(v.amount, 0)),
     discountAmount: Math.max(0, num(v.discountAmount, 0)),
+    settlementDiscount: Math.max(0, num(v.settlementDiscount, 0)),
     treasuryAccountId: clip(v.treasuryAccountId, 128),
     treasuryAccountName: clip(v.treasuryAccountName, 100),
     accountId: clip(v.accountId, 128),
@@ -519,8 +521,7 @@ export async function checkWorkspaceAccess(
 export async function initializeCloudWorkspace(
   workspaceId: string,
   user: User,
-  initialDb: ErpDatabase,
-  seeded: boolean
+  initialDb: ErpDatabase
 ): Promise<void> {
   const existingWsSnap = await getDoc(doc(db, 'workspaces', workspaceId)).catch(() => null);
   if (existingWsSnap?.exists()) {
@@ -541,15 +542,15 @@ export async function initializeCloudWorkspace(
         id: workspaceId,
         ownerUid: sanitizeFirestoreId(user.uid, 'usr'),
         ownerEmail: clipNonEmpty(user.email || BOOTSTRAPPED_ADMIN_EMAIL, BOOTSTRAPPED_ADMIN_EMAIL, 160),
-        companyName: clipNonEmpty(s.companyName, 'شاهين', 120),
-        licensedTo: clipNonEmpty(s.licensedTo, 'شاهين', 120),
+        companyName: clip(s.companyName, 120),
+        licensedTo: clip(s.licensedTo, 120),
         currency: clipNonEmpty(s.currency, 'ج.م', 16),
         defaultTaxRate: num(s.defaultTaxRate, 0),
         phone: clip(s.phone, 40),
         address: clip(s.address, 240),
         invoiceFooter: clip(s.invoiceFooter, 400),
         openingCashBalance: num(s.openingCashBalance, 0),
-        seeded,
+        seeded: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       },
@@ -787,8 +788,8 @@ export async function commitDatabaseDiff(
       kind: 'update',
       path: ['workspaces', workspaceId],
       data: {
-        companyName: clipNonEmpty(ns.companyName, 'شاهين', 120),
-        licensedTo: clipNonEmpty(ns.licensedTo, 'شاهين', 120),
+        companyName: clip(ns.companyName, 120),
+        licensedTo: clip(ns.licensedTo, 120),
         currency: clipNonEmpty(ns.currency, 'ج.م', 16),
         defaultTaxRate: num(ns.defaultTaxRate, 0),
         phone: clip(ns.phone, 40),
@@ -900,8 +901,8 @@ export async function flushPendingSyncQueue(
         kind: 'update',
         path: ['workspaces', workspaceId],
         data: {
-          companyName: clipNonEmpty(ns.companyName, 'شاهين', 120),
-          licensedTo: clipNonEmpty(ns.licensedTo, 'شاهين', 120),
+          companyName: clip(ns.companyName, 120),
+          licensedTo: clip(ns.licensedTo, 120),
           currency: clipNonEmpty(ns.currency, 'ج.م', 16),
           defaultTaxRate: num(ns.defaultTaxRate, 0),
           phone: clip(ns.phone, 40),
@@ -1237,6 +1238,7 @@ export function subscribeWorkspaceLive(
             taxAmount: Number(data.taxAmount ?? 0),
             netTotal: Number(data.netTotal ?? 0),
             paidAmount: Number(data.paidAmount ?? 0),
+            settlementDiscountTotal: Number(data.settlementDiscountTotal ?? 0),
             remainingAmount: Number(data.remainingAmount ?? 0),
             notes: String(data.notes || ''),
             convertedToSaleId: String(data.convertedToSaleId || '') || undefined,
@@ -1269,6 +1271,7 @@ export function subscribeWorkspaceLive(
             date: String(data.date || todayISO()),
             amount: Number(data.amount ?? 0),
             discountAmount: Number(data.discountAmount ?? 0) > 0 ? Number(data.discountAmount) : undefined,
+            settlementDiscount: Number(data.settlementDiscount ?? 0),
             treasuryAccountId: String(data.treasuryAccountId || '') || undefined,
             treasuryAccountName: String(data.treasuryAccountName || '') || undefined,
             accountId: String(data.accountId || '') || undefined,

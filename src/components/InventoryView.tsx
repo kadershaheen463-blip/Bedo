@@ -12,7 +12,6 @@ import {
   Warehouse as WarehouseIcon,
   X,
 } from 'lucide-react';
-import { POLO_PLUMBING_ITEMS } from '../data/poloCatalog';
 import {
   exportWorkbookXlsx,
   parseInventoryRows,
@@ -395,13 +394,10 @@ export function InventoryView({
 
   function handleDownloadTemplate() {
     exportWorkbookXlsx(
-      `نموذج-استيراد-أصناف-شاهين.xlsx`,
+      `نموذج-استيراد-أصناف-صقر.xlsx`,
       'الأصناف',
       ['الكود', 'اسم الصنف', 'التصنيف', 'الوحدة', 'سعر التكلفة', 'سعر البيع', 'نسبة الخصم %', 'الكمية', 'حد الطلب'],
-      [
-        ['1050', 'ماسورة بولي بروبلين PPR 40 مم (3 متر)', 'مواسير PPR', 'ماسورة', 380, 470, 0, 25, 10],
-        ['1051', 'كوع لحام PPR 32 مم', 'لوازم وقطع PPR', 'قطعة', 18, 28, 5, 100, 30],
-      ]
+      []
     );
   }
 
@@ -508,44 +504,6 @@ export function InventoryView({
     }
   }
 
-  const hasPoloCatalog = useMemo(
-    () => db.items.some((it) => it.id.startsWith('itm_polo_')),
-    [db.items]
-  );
-
-  const hasOldPoloCost20 = useMemo(
-    () =>
-      db.items.some((it) => {
-        if (!it.id.startsWith('itm_polo_') || it.salePrice <= 0) return false;
-        const oldCost20 = Math.round(it.salePrice * 0.8 * 100) / 100;
-        const newCost16 = Math.round(it.salePrice * 0.84 * 100) / 100;
-        return Math.abs(it.costPrice - oldCost20) < 0.02 && it.costPrice !== newCost16;
-      }),
-    [db.items]
-  );
-
-  function handleApplyCost16ToPolo() {
-    let updated = 0;
-    onUpdateDb((prev) => ({
-      ...prev,
-      items: prev.items.map((it) => {
-        if (it.id.startsWith('itm_polo_') && it.salePrice > 0) {
-          const newCost16 = Math.round(it.salePrice * 0.84 * 100) / 100;
-          if (it.costPrice !== newCost16) {
-            updated++;
-            return { ...it, costPrice: newCost16 };
-          }
-        }
-        return it;
-      }),
-    }));
-    setImportFeedback({
-      ok: true,
-      text: `تم تحديث سعر التكلفة بخصم 16% لعدد ${updated} صنف ومزامنتها.`,
-    });
-    setTimeout(() => setImportFeedback(null), 7000);
-  }
-
   function handleApplyCost16ToFiltered() {
     const targetIds = new Set(filteredItems.map((it) => it.id));
     let updated = 0;
@@ -565,40 +523,6 @@ export function InventoryView({
     setImportFeedback({
       ok: true,
       text: `تم ضبط خلايا سعر التكلفة بخصم 16% من سعر البيع لعدد ${updated} صنف.`,
-    });
-    setTimeout(() => setImportFeedback(null), 7000);
-  }
-
-  function handleLoadPoloCatalog() {
-    let added = 0;
-    onUpdateDb((prev) => {
-      const existingIds = new Set(prev.items.map((it) => it.id));
-      const existingNames = new Set(prev.items.map((it) => it.name.trim().toLowerCase()));
-      const whMainId = prev.warehouses[0]?.id || 'wh_main';
-      const whBranchId = prev.warehouses[1]?.id;
-
-      const toAdd: InventoryItem[] = [];
-      for (const polo of POLO_PLUMBING_ITEMS) {
-        if (existingIds.has(polo.id) || existingNames.has(polo.name.trim().toLowerCase())) {
-          continue;
-        }
-        const stocks: Record<string, number> = { [whMainId]: 20 };
-        if (whBranchId) stocks[whBranchId] = 5;
-        toAdd.push({ ...polo, stocks });
-      }
-      added = toAdd.length;
-      if (added === 0) return prev;
-      return {
-        ...prev,
-        items: [...prev.items, ...toAdd],
-      };
-    });
-    setSearch('');
-    setCategoryFilter('all');
-    setOnlyLowStock(false);
-    setImportFeedback({
-      ok: true,
-      text: `تمت إضافة ${added} صنف من كتالوج بولو إيجيبت وبروج وأوستن إلى البضاعة ومزامنتها.`,
     });
     setTimeout(() => setImportFeedback(null), 7000);
   }
@@ -731,35 +655,6 @@ export function InventoryView({
         </div>
       )}
 
-      {!isRestricted && !hasPoloCatalog && (
-        <div className="px-4 py-3 text-xs font-semibold border border-[#00A8E8]/40 bg-[#00A8E8]/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
-          <span>
-            تتوفر قائمة أسعار بولو إيجيبت وبروج وأوستن (499 صنف سباكة: PP-R و PP-R UV و UPVC و PP-H وإكسسوارات) جاهزة للإضافة للبضاعة.
-          </span>
-          <button
-            type="button"
-            onClick={handleLoadPoloCatalog}
-            className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
-          >
-            إضافة الـ 499 صنف إلى البضاعة الآن
-          </button>
-        </div>
-      )}
-
-      {!isRestricted && hasOldPoloCost20 && (
-        <div className="px-4 py-3 text-xs font-semibold border border-emerald-500/40 bg-emerald-500/10 text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-3 no-print">
-          <span>
-            يتوفر تحديث لأسعار التكلفة في قائمة بولو وبروج لتصبح بخصم 16% من سعر البيع.
-          </span>
-          <button
-            type="button"
-            onClick={handleApplyCost16ToPolo}
-            className="px-3.5 py-1.5 bg-[#17B34B] hover:bg-[#149e42] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
-          >
-            تحديث سعر التكلفة بخصم 16% الآن
-          </button>
-        </div>
-      )}
 
       {importFeedback && (
         <div
@@ -1088,7 +983,7 @@ export function InventoryView({
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="مثال: طابعة باركود حرارية"
+                    placeholder="اسم الصنف"
                     className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-800 border border-black/10 dark:border-white/10 text-slate-900 dark:text-white"
                     required
                   />
