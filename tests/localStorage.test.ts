@@ -82,7 +82,7 @@ test('partial saved data is completed with safe defaults', () => {
 test('corrupt saved data does not crash and returns a usable database', () => {
   store.set('sahl_erp_db_v1:ws_corrupt', '{not json');
   const db = loadDatabase('ws_corrupt');
-  assert.ok(db.settings.companyName);
+  assert.equal(db.settings.companyName, '');
   assert.ok(Array.isArray(db.items));
   assert.ok(Array.isArray(db.invoices));
 });
@@ -120,4 +120,19 @@ test('corrupt default data falls back clean without demo items', () => {
   const db = loadDatabase();
   assert.equal(db.items.length, 0);
   assert.equal(db.invoices.length, 0);
+});
+
+test('clean start has no demo data in any collection', () => {
+  const db = loadDatabase('ws_totally_clean');
+  assert.deepEqual(db.items, []);
+  assert.deepEqual(db.invoices, []);
+  assert.deepEqual(db.vouchers, []);
+  assert.deepEqual(db.warehouseOps, []);
+  assert.deepEqual(db.installmentPlans, []);
+  assert.deepEqual(db.coupons, []);
+  assert.equal(db.settings.companyName, '');
+  assert.equal(db.settings.licensedTo, '');
+  assert.equal(db.settings.openingCashBalance, 0);
+  assert.ok(db.treasuryAccounts.every((t) => t.openingBalance === 0));
+  assert.ok(db.accounts.every((a) => a.id === 'acc_cash_cust' && a.balance === 0 && a.openingBalance === 0));
 });

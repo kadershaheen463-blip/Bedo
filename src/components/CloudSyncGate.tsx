@@ -210,14 +210,14 @@ export function CloudSyncGate({
               vouchers: [],
               warehouseOps: [],
               installmentPlans: [],
+              coupons: [],
             }
           : base;
 
       await initializeCloudWorkspace(
         WORKSPACE_ID,
         firebaseUser,
-        initialData,
-        mode === 'local_or_seed'
+        initialData
       );
       saveActiveWorkspaceId(WORKSPACE_ID);
       onWorkspaceSelected(WORKSPACE_ID);
@@ -250,6 +250,7 @@ export function CloudSyncGate({
       vouchers: [],
       warehouseOps: [],
       installmentPlans: [],
+      coupons: [],
     };
   }
 
@@ -266,8 +267,7 @@ export function CloudSyncGate({
       const { workspaceId: newWsId } = await startFreeTrialAndCreateWorkspace(
         firebaseUser,
         companyName.trim(),
-        buildInitialData(),
-        false
+        buildInitialData()
       );
       saveActiveWorkspaceId(newWsId);
       onWorkspaceSelected(newWsId);
@@ -298,8 +298,7 @@ export function CloudSyncGate({
         firebaseUser,
         cleanCode,
         companyName.trim(),
-        buildInitialData(),
-        false
+        buildInitialData()
       );
       saveActiveWorkspaceId(newWsId);
       onWorkspaceSelected(newWsId);
@@ -789,7 +788,7 @@ export function CloudSyncGate({
                   type="text"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="مثال: شركة النور للتجارة"
+                  placeholder="اسم الشركة أو المحل"
                   className="w-full px-3 py-2 text-sm bg-zinc-800 border border-white/15 text-white"
                   required
                 />
@@ -838,7 +837,7 @@ export function CloudSyncGate({
                   type="text"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="مثال: شركة النور للتجارة"
+                  placeholder="اسم الشركة أو المحل"
                   className="w-full px-3 py-2 text-sm bg-zinc-800 border border-white/15 text-white"
                   required
                 />
@@ -900,7 +899,7 @@ export function CloudSyncGate({
                   type="text"
                   value={reqName}
                   onChange={(e) => setReqName(e.target.value)}
-                  placeholder="مثال: أحمد - مبيعات"
+                  placeholder="اسم الجهاز أو الموظف"
                   className="w-full px-3 py-2 text-sm bg-zinc-800 border border-white/15 text-white"
                   required
                 />
@@ -991,7 +990,7 @@ export function CloudSyncGate({
                 type="text"
                 value={reqName}
                 onChange={(e) => setReqName(e.target.value)}
-                placeholder="مثال: أحمد - مبيعات"
+                placeholder="اسم الجهاز أو الموظف"
                 className="w-full px-3 py-2 text-sm bg-zinc-800 border border-white/15 text-white"
                 required
               />
